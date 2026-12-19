@@ -1,0 +1,265 @@
+// Client-side glue: submit extractions, poll jobs, run demo fixtures, delete leads.
+// Plain DOM, no dependencies.
+
+(function () {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function setStatus(message, kind) {
+    const el = $('#extract-status');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('error', 'ok');
+    if (kind) el.classList.add(kind);
+  }
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}) },
+      ...options,
+    });
+    let data = null;
+    try { data = await res.json(); } catch { /* non-json */ }
+    if (!res.ok) {
+      const message = (data && (data.error || data.message)) || `Request failed (${res.status})`;
+      const err = new Error(message);
+      err.status = res.status;
+      err.code = data && data.code;
+      throw err;
+    }
+    return data;
+  }
+
+  async function createJob(text, name) {
+    const data = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ text, name }) });
+    return data;
+  }
+
+  function goToJob(jobId) {
+    window.location.href = `/jobs/${jobId}`;
+  }
+
+  // ---- Dashboard: create extraction job ----
+  const extractForm = $('#extract-form');
+  if (extractForm) {
+    extractForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = $('#job-text').value;
+      const name = $('#job-name').value;
+      const submit = $('#extract-submit');
+      if (!text.trim()) { setStatus('Paste at least one URL, JSON object, HTML snippet, CSV or vCard.', 'error'); return; }
+      submit.disabled = true;
+      setStatus('Creating extraction job…');
+      try {
+        const data = await createJob(text, name);
+        setStatus(`Job #${data.jobId} created for ${data.total} input${data.total === 1 ? '' : 's'}. Opening…`, 'ok');
+        goToJob(data.jobId);
+      } catch (err) {
+        setStatus(err.message, 'error');
+        submit.disabled = false;
+      }
+    });
+
+    $$('[data-fill]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const textarea = $('#job-text');
+        const value = btn.getAttribute('data-fill');
+        const existing = textarea.value.trim();
+        if (!existing) textarea.value = value;
+        else if (!existing.split(/\n/).includes(value)) textarea.value = existing + '\n' + value;
+        textarea.focus();
+      });
+    });
+  }
+
+  // ---- Dashboard: upload file ----
+  const uploadForm = $('#upload-form');
+  if (uploadForm) {
+    uploadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const fileInput = $('#upload-file');
+      if (!fileInput.files.length) { setStatus('Choose a JSON, CSV, HTML or vCard file to upload.', 'error'); return; }
+      const submit = $('#upload-submit');
+      submit.disabled = true;
+      setStatus('Uploading and extracting…');
+      try {
+        const body = new FormData();
+        body.append('file', fileInput.files[0]);
+        const data = await api('/api/jobs/upload', { method: 'POST', body });
+        setStatus(`Uploaded. Job #${data.jobId} created. Opening…`, 'ok');
+        goToJob(data.jobId);
+      } catch (err) {
+        setStatus(err.message, 'error');
+        submit.disabled = false;
+      }
+    });
+  }
+
+  // ---- Demo / source buttons ----
+  $$('[data-run-demo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const input = btn.getAttribute('data-run-demo');
+      const signedIn = Boolean(document.querySelector('form[action="/logout"]'));
+      if (!signedIn) {
+        window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+        return;
+      }
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = 'Running…';
+      setStatus(`Running extraction for ${input}…`);
+      try {
+        const data = await createJob(input, `Demo: ${input}`);
+        window.location.href = `/jobs/${data.jobId}`;
+      } catch (err) {
+        if (err.status === 401) {
+          window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+          return;
+        }
+        setStatus(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  });
+
+  // ---- Job page: poll status ----
+  const jobPoll = $('[data-job-poll]');
+  if (jobPoll) {
+    const jobId = jobPoll.getAttribute('data-job-poll');
+    const leadBox = $('[data-job-leads]');
+    const leadsBoxId = leadBox ? leadBox.getAttribute('data-job-leads') : jobId;
+
+    async function refreshJob() {
+      try {
+        const job = await api(`/api/jobs/${jobId}`);
+        const badge = $('[data-job-status]');
+        if (badge) {
+          badge.textContent = job.status;
+          badge.className = 'status-badge ' + (job.status === 'completed' ? 'ok' : job.status === 'failed' ? 'bad' : job.status === 'partial' ? 'warn' : 'live');
+        }
+        renderLeads(leadsBoxId);
+        if (!['pending', 'running'].includes(job.status)) {
+          window.location.reload();
+        }
+      } catch { /* keep polling */ }
+    }
+
+    async function renderLeads(id) {
+      if (!leadBox) return;
+      try {
+        const data = await api(`/api/leads?job_id=${encodeURIComponent(id)}&limit=100`);
+        if (!data.leads || !data.leads.length) return;
+        leadBox.innerHTML = leadsTable(data.leads);
+      } catch { /* ignore */ }
+    }
+
+    function leadsTable(leads) {
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const rows = leads.map((l) => `
+        <tr>
+          <td><a href="/leads/${l.id}"><strong>${esc(l.name || '—')}</strong></a></td>
+          <td>${esc(l.title || '—')}</td>
+          <td>${esc(l.company || '—')}</td>
+          <td>${l.email ? `<span class="mono">${esc(l.email)}</span>` : '—'}</td>
+          <td class="mono">${esc(l.phone || '—')}</td>
+          <td>${l.linkedin ? `<a href="${esc(l.linkedin)}" target="_blank" rel="noopener noreferrer">profile ↗</a>` : '—'}</td>
+          <td><span class="pill">${esc(l.platform || '')}</span></td>
+        </tr>`).join('');
+      return `<div class="table-wrap"><table class="data compact">
+        <thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>LinkedIn</th><th>Source</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+    }
+
+    renderLeads(leadsBoxId);
+    const interval = setInterval(refreshJob, 1500);
+    window.addEventListener('beforeunload', () => clearInterval(interval));
+  }
+
+  // ---- Dashboard: jobs table ----
+  const jobsTable = $('[data-jobs-table]');
+  if (jobsTable) {
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    async function loadJobs() {
+      try {
+        const data = await api('/api/jobs');
+        if (!data.jobs.length) {
+          jobsTable.innerHTML = '<p class="empty">No extraction jobs yet. Paste something above to start.</p>';
+          return;
+        }
+        const rows = data.jobs.map((j) => {
+          const cls = j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : j.status === 'partial' ? 'warn' : 'live';
+          return `<tr>
+            <td><a href="/jobs/${j.id}"><strong>#${j.id} ${esc(j.name)}</strong></a></td>
+            <td><span class="status-badge ${cls}">${esc(j.status)}</span></td>
+            <td>${j.completed}/${j.total}</td>
+            <td>${j.failed}</td>
+            <td>${j.lead_count}</td>
+            <td class="mono small">${esc((j.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+            <td><a class="link" href="/api/export?format=csv&job_id=${j.id}">CSV</a> · <button class="chip-btn" data-delete-job="${j.id}">Delete</button></td>
+          </tr>`;
+        }).join('');
+        jobsTable.innerHTML = `<div class="table-wrap"><table class="data compact">
+          <thead><tr><th>Job</th><th>Status</th><th>Done</th><th>Failed</th><th>Leads</th><th>Created</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`;
+        $$('[data-delete-job]', jobsTable).forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('Delete this job and its leads?')) return;
+            await api(`/api/jobs/${btn.getAttribute('data-delete-job')}`, { method: 'DELETE' });
+            loadJobs();
+          });
+        });
+      } catch (err) {
+        jobsTable.innerHTML = `<p class="empty">Could not load jobs: ${esc(err.message)}</p>`;
+      }
+    }
+    loadJobs();
+    setInterval(loadJobs, 3000);
+  }
+
+  // ---- Leads page: bulk select + delete ----
+  const selectAll = $('#select-all');
+  if (selectAll) {
+    selectAll.addEventListener('change', () => {
+      $$('.row-check').forEach((cb) => { cb.checked = selectAll.checked; });
+    });
+  }
+  $$('[data-delete-lead]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Delete this lead?')) return;
+      btn.disabled = true;
+      try {
+        const id = btn.getAttribute('data-delete-lead');
+        await api(`/api/leads/${id}`, { method: 'DELETE' });
+        const after = btn.getAttribute('data-after-delete');
+        if (after) window.location.href = after;
+        else {
+          const row = btn.closest('tr');
+          if (row) row.remove();
+        }
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+  });
+  const deleteSelected = $('#delete-selected');
+  if (deleteSelected) {
+    deleteSelected.addEventListener('click', async () => {
+      const ids = $$('.row-check:checked').map((cb) => cb.value);
+      if (!ids.length) { alert('Select at least one lead first.'); return; }
+      if (!confirm(`Delete ${ids.length} selected lead${ids.length === 1 ? '' : 's'}?`)) return;
+      deleteSelected.disabled = true;
+      try {
+        await api('/api/leads/delete', { method: 'POST', body: JSON.stringify({ ids: ids.map(Number) }) });
+        ids.forEach((id) => { const row = $(`[data-lead-row="${id}"]`); if (row) row.remove(); });
+      } catch (err) {
+        alert(err.message);
+        deleteSelected.disabled = false;
+      }
+    });
+  }
+})();

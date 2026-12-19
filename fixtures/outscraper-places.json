@@ -1,0 +1,40 @@
+{
+  "id": "task_outscraper_demo",
+  "status": "Success",
+  "data": [
+    [
+      {
+        "name": "Saffron & Sage Bistro",
+        "full_address": "14, Koregaon Park Lane 7, Pune, Maharashtra 411001, India",
+        "city": "Pune",
+        "state": "Maharashtra",
+        "postal_code": "411001",
+        "country": "India",
+        "phone": "+91 20 4100 7788",
+        "website": "https://saffronandsage.in",
+        "category": "Mediterranean restaurant",
+        "rating": 4.6,
+        "reviews": 1284,
+        "email": "hello@saffronandsage.in",
+        "instagram": "https://www.instagram.com/saffronandsage",
+        "facebook": "https://www.facebook.com/saffronandsagepune",
+        "latitude": 18.5362,
+        "longitude": 73.8939
+      },
+      {
+        "name": "Bolt Auto Works",
+        "full_address": "88 MG Road, Bengaluru, Karnataka 560001, India",
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "postal_code": "560001",
+        "country": "India",
+        "phone": "+91 80 4123 9900",
+        "website": "https://boltautoworks.in",
+        "category": "Auto repair shop",
+        "rating": 4.2,
+        "reviews": 311,
+        "linkedin": "https://www.linkedin.com/company/bolt-auto-works"
+      }
+    ]
+  ]
+}

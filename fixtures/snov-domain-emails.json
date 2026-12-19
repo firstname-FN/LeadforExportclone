@@ -1,0 +1,39 @@
+{
+  "success": true,
+  "data": {
+    "domain": "greenfieldagri.in",
+    "emails": [
+      {
+        "email": "kavya.iyer@greenfieldagri.in",
+        "firstName": "Kavya",
+        "lastName": "Iyer",
+        "position": "Regional Sales Manager",
+        "companyName": "Greenfield AgriTech",
+        "linkedinUrl": "https://www.linkedin.com/in/kavya-iyer-agri",
+        "phone": "+91 44 4000 2211",
+        "source": "profile",
+        "confidence": 92
+      },
+      {
+        "email": "arjun.nair@greenfieldagri.in",
+        "firstName": "Arjun",
+        "lastName": "Nair",
+        "position": "Export Manager",
+        "companyName": "Greenfield AgriTech",
+        "linkedinUrl": "https://www.linkedin.com/in/arjun-nair-export",
+        "source": "websites",
+        "confidence": 87
+      },
+      {
+        "email": "contact@greenfieldagri.in",
+        "firstName": null,
+        "lastName": null,
+        "position": null,
+        "companyName": "Greenfield AgriTech",
+        "source": "websites",
+        "confidence": 65
+      }
+    ]
+  },
+  "meta": { "total": 3, "page": 1 }
+}

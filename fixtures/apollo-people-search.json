@@ -1,0 +1,65 @@
+{
+  "data": {
+    "people": [
+      {
+        "id": "org_918273645",
+        "name": "Rohan Mehta",
+        "first_name": "Rohan",
+        "last_name": "Mehta",
+        "email": "rohan.mehta@vertexfinancial.io",
+        "title": "Senior Data Engineer",
+        "headline": "Senior Data Engineer at Vertex Financial",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "country": "India",
+        "linkedin_url": "https://www.linkedin.com/in/rohan-mehta-data",
+        "github_url": "https://github.com/rohanmehta-dev",
+        "twitter_url": "https://x.com/rohan_builds",
+        "organization": {
+          "name": "Vertex Financial",
+          "domain": "vertexfinancial.io",
+          "industry": "Financial Services",
+          "estimated_num_employees": 220,
+          "technologies": ["Snowflake", "dbt", "AWS", "Kafka", "Python"]
+        },
+        "personal_emails": ["rohan.mehta.private@gmail.com"],
+        "phone_numbers": [{ "sanitized_number": "+912266880011", "type": "work_hq" }]
+      },
+      {
+        "id": "org_918273646",
+        "name": "Elena Petrova",
+        "first_name": "Elena",
+        "last_name": "Petrova",
+        "email": "elena.petrova@vertexfinancial.io",
+        "title": "Head of Risk Analytics",
+        "city": "Berlin",
+        "country": "Germany",
+        "linkedin_url": "https://www.linkedin.com/in/elena-petrova-risk",
+        "organization": {
+          "name": "Vertex Financial",
+          "domain": "vertexfinancial.io",
+          "industry": "Financial Services",
+          "estimated_num_employees": 220
+        }
+      }
+    ],
+    "organizations": [
+      {
+        "name": "Vertex Financial",
+        "domain": "vertexfinancial.io",
+        "website_url": "https://vertexfinancial.io",
+        "industry": "Financial Services",
+        "estimated_num_employees": 220,
+        "annual_revenue": 41000000,
+        "founded_year": 2015,
+        "city": "Mumbai",
+        "country": "India",
+        "linkedin_url": "https://www.linkedin.com/company/vertex-financial",
+        "description": "Vertex Financial builds lending infrastructure and analytics tooling for mid-market NBFCs.",
+        "technologies": ["Snowflake", "dbt", "AWS", "Kafka", "Python", "PostgreSQL"],
+        "phone": "+91 22 6688 0011"
+      }
+    ]
+  },
+  "pagination": { "page": 1, "per_page": 25, "total_entries": 3 }
+}

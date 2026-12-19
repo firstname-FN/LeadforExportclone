@@ -1,0 +1,528 @@
+// Server-rendered HTML views. Plain template strings + escaping; no client framework.
+
+import { escapeHtml as e, safeHref } from './lib/security.mjs';
+import { config } from './config.mjs';
+import { PROVIDERS } from './providers/index.mjs';
+
+const NAV = [
+  ['/dashboard', 'Dashboard'],
+  ['/leads', 'Leads'],
+  ['/platforms', 'Sources'],
+  ['/demo', 'Demo data'],
+];
+
+export function layout({ title, user, body, active = '', scripts = [] }) {
+  const nav = user ? `
+    <nav class="mainnav" aria-label="Main">
+      ${NAV.map(([href, label]) => `<a href="${href}" class="${active === href ? 'active' : ''}">${e(label)}</a>`).join('')}
+    </nav>
+    <div class="usermenu">
+      <span class="who">${e(user.name)}</span>
+      <form method="post" action="/logout" class="inline"><button class="btn ghost small" type="submit">Sign out</button></form>
+    </div>` : `
+    <div class="usermenu">
+      <a class="btn ghost small" href="/login">Sign in</a>
+      <a class="btn primary small" href="/register">Create account</a>
+    </div>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${e(title)} · LeadForge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22V10h9v3h-6v6h5v3H9zm11 0V10h3v9h4v3h-7z' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="${user ? '/dashboard' : '/'}">
+      <span class="brand-mark">LF</span>
+      <span class="brand-text">Lead<span>Forge</span></span>
+    </a>
+    ${nav}
+  </header>
+  <main class="page ${active === '/login' || active === '/register' ? 'auth-page' : ''}">
+    ${body}
+  </main>
+  <footer class="sitefoot">
+    <span>LeadForge ${e(config.version)} — universal lead extractor. Free &amp; unlimited: no payment, no credits, no subscriptions.</span>
+    <span class="muted">Only extract data you are authorized to access, and respect each site's terms and robots.txt.</span>
+  </footer>
+  ${scripts.map((src) => `<script src="${e(src)}" defer></script>`).join('\n')}
+</body>
+</html>`;
+}
+
+export function landingPage(user) {
+  const body = `
+    <section class="hero">
+      <p class="eyebrow">Universal lead extractor · CSV export · Evidence-first</p>
+      <h1>Paste a link. Get structured leads.</h1>
+      <p class="lede">
+        LeadForge turns Apollo.io, Hunter.io, Snov.io, Lusha, Prospeo, Outscraper, Volza, Dollar Business,
+        LinkedIn, Crunchbase, ZoomInfo, RocketReach, company websites and directories into clean,
+        deduplicated contact, company and social-profile records — and exports them to CSV or JSON.
+      </p>
+      <div class="cta-row">
+        ${user
+          ? `<a class="btn primary" href="/dashboard">Open dashboard</a><a class="btn ghost" href="/demo">Run a demo extraction</a>`
+          : `<a class="btn primary" href="/register">Create your free account</a><a class="btn ghost" href="/login">Sign in</a>`}
+      </div>
+      <div class="free-banner">
+        <strong>No payment method. No credits. No paywall.</strong>
+        <span>Every feature is unlocked for every account: unlimited URL lines, unlimited exports, unlimited stored leads.</span>
+      </div>
+    </section>
+
+    <section class="features">
+      <article class="feature">
+        <h3>Any source, one pipeline</h3>
+        <p>Paste URLs, raw JSON from a portal's API, saved HTML pages, CSVs or vCards. The extractor detects the shape and normalizes everything into the same lead schema.</p>
+      </article>
+      <article class="feature">
+        <h3>People, companies, socials, trade data</h3>
+        <p>Names, titles, seniority, emails (with type), phones in E.164, LinkedIn/X/GitHub/Instagram and other profiles, company domain, industry, size, revenue, funding, technologies, HS codes, shipment values and more.</p>
+      </article>
+      <article class="feature">
+        <h3>Evidence for every field</h3>
+        <p>Each value records how it was found — which method, where in the document, the snippet and a confidence score — so you can audit any row before you use it.</p>
+      </article>
+      <article class="feature">
+        <h3>Respectful by design</h3>
+        <p>Public pages only: robots.txt is honored, requests are rate-limited per host, private network addresses are blocked, and login walls or access-denied responses are reported — never bypassed.</p>
+      </article>
+    </section>
+
+    <section class="sources-strip">
+      <h2>Recognised sources</h2>
+      <ul class="chips">
+        ${Object.entries(PROVIDERS).filter(([k]) => !['demo', 'text', 'api'].includes(k)).map(([k, p]) => `<li class="chip">${e(p.name)}</li>`).join('')}
+      </ul>
+    </section>
+
+    <section class="how">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Paste.</strong> One link per line — a profile page, directory listing, company site, or the JSON response from a portal you can already access.</li>
+        <li><strong>Extract.</strong> The job runs in the background. Contact details, company info, social profiles and any provider-specific fields are mapped into one schema with an evidence trail.</li>
+        <li><strong>Export.</strong> Download CSV (Excel-safe), CSV with evidence, or full JSON. Search and filter leads first if you like.</li>
+      </ol>
+    </section>
+  `;
+  return layout({ title: 'Universal lead extractor', user, body });
+}
+
+export function authPage({ mode, error = '', next = '' }) {
+  const isLogin = mode === 'login';
+  const body = `
+    <div class="auth-card">
+      <div class="auth-head">
+        <span class="brand-mark large">LF</span>
+        <h1>${isLogin ? 'Welcome back' : 'Create your account'}</h1>
+        <p class="muted">${isLogin ? 'Sign in to continue to LeadForge.' : 'Free forever. No payment details requested — ever.'}</p>
+      </div>
+      ${error ? `<div class="alert error" role="alert">${e(error)}</div>` : ''}
+      <form method="post" action="${isLogin ? '/login' : '/register'}" class="stack" autocomplete="on">
+        ${next ? `<input type="hidden" name="next" value="${e(next)}">` : ''}
+        ${isLogin ? '' : `
+        <label>Full name<input name="name" type="text" required maxlength="120" autocomplete="name" placeholder="Priya Sharma"></label>
+        <label>Company name<input name="company" type="text" maxlength="120" autocomplete="organization" placeholder="Northstar Robotics (optional)"></label>`}
+        <label>Email address<input name="email" type="email" required autocomplete="email" placeholder="you@company.com"></label>
+        ${isLogin ? '' : `<label>Phone number<input name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+91 98220 44112 (optional)"></label>`}
+        <label>Password<input name="password" type="password" required minlength="${isLogin ? '1' : '8'}" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="${isLogin ? 'Your password' : 'At least 8 characters'}"></label>
+        ${isLogin ? '' : `<label>Confirm password<input name="confirm" type="password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password"></label>`}
+        <button class="btn primary block" type="submit">${isLogin ? 'Sign in' : 'Create free account'}</button>
+      </form>
+      <p class="auth-alt">
+        ${isLogin
+          ? `Don't have an account? <a href="/register${next ? `?next=${encodeURIComponent(next)}` : ''}">Create one</a>`
+          : `Already have an account? <a href="/login${next ? `?next=${encodeURIComponent(next)}` : ''}">Sign in</a>`}
+      </p>
+      <p class="tiny muted">No card required · No billing code exists in this app · Accounts live in your local SQLite database.</p>
+    </div>
+  `;
+  return layout({ title: isLogin ? 'Sign in' : 'Create account', user: null, body, active: isLogin ? '/login' : '/register' });
+}
+
+export function dashboardPage({ user, stats, platforms }) {
+  const recentLeads = stats.recent || [];
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="muted">Paste links or payloads below. Extraction runs in the background and leads are stored instantly.</p>
+      </div>
+      <div class="plan-pill" title="Every feature is unlocked">
+        <span class="dot"></span> Unlimited plan · ₹0 / $0 · no payment required
+      </div>
+    </section>
+
+    <section class="stat-grid">
+      <div class="stat"><span class="num">${stats.leads}</span><span class="lbl">Leads stored</span></div>
+      <div class="stat"><span class="num">${stats.withEmail}</span><span class="lbl">With email</span></div>
+      <div class="stat"><span class="num">${stats.withPhone}</span><span class="lbl">With phone</span></div>
+      <div class="stat"><span class="num">${stats.jobs}</span><span class="lbl">Extraction jobs</span>${stats.activeJobs ? `<span class="badge live">${stats.activeJobs} running</span>` : ''}</div>
+    </section>
+
+    <section class="panel extract-panel">
+      <h2>New extraction</h2>
+      <form id="extract-form" class="stack" data-async="job">
+        <label class="field-label" for="job-name">Job name <span class="muted">(optional)</span></label>
+        <input id="job-name" name="name" type="text" maxlength="120" placeholder="e.g. Pune exporters — Apollo batch">
+
+        <label class="field-label" for="job-text">Paste URLs, JSON, HTML, CSV or vCard — one item per line</label>
+        <textarea id="job-text" name="text" rows="9" required spellcheck="false"
+          placeholder="https://www.linkedin.com/in/jane-doe-ops
+https://www.apollo.io/people/...
+demo://apollo-contacts
+demo://directory-listing
+{&quot;email&quot;:&quot;priya@example.com&quot;,&quot;name&quot;:&quot;Priya Sharma&quot;,&quot;company&quot;:&quot;Northstar Robotics&quot;}"></textarea>
+
+        <div class="row between wrap">
+          <div class="quick-fill" aria-label="Quick demo inputs">
+            <span class="muted small">Try:</span>
+            <button type="button" class="chip-btn" data-fill="demo://apollo-contacts">Apollo JSON</button>
+            <button type="button" class="chip-btn" data-fill="demo://hunter-domain-search">Hunter</button>
+            <button type="button" class="chip-btn" data-fill="demo://linkedin-profile">LinkedIn profile</button>
+            <button type="button" class="chip-btn" data-fill="demo://directory-listing">Directory</button>
+            <button type="button" class="chip-btn" data-fill="demo://volza-shipments">Volza shipments</button>
+            <button type="button" class="chip-btn" data-fill="demo://company-website">Company site (crawl)</button>
+          </div>
+          <button class="btn primary" type="submit" id="extract-submit">Extract leads</button>
+        </div>
+      </form>
+      <form id="upload-form" class="row between wrap upload-row" data-async="upload" enctype="multipart/form-data">
+        <label class="file-label">…or upload a saved response / export
+          <input type="file" name="file" id="upload-file" accept=".json,.csv,.tsv,.html,.htm,.vcf,.txt">
+        </label>
+        <button class="btn ghost" type="submit" id="upload-submit">Upload &amp; extract</button>
+      </form>
+      <div id="extract-status" class="status-line" aria-live="polite"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel">
+        <div class="panel-head"><h2>Recent leads</h2><a class="link" href="/leads">View all →</a></div>
+        ${recentLeads.length ? `
+        <div class="table-wrap">
+          <table class="data compact">
+            <thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Source</th></tr></thead>
+            <tbody>
+              ${recentLeads.map((l) => `<tr>
+                <td><a href="/leads/${l.id}">${e(l.name || '—')}</a></td>
+                <td>${e(l.title || '—')}</td>
+                <td>${e(l.company || '—')}</td>
+                <td>${l.email ? `<span class="mono">${e(l.email)}</span>` : '—'}</td>
+                <td><span class="pill">${e(l.platform || '')}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : `<p class="empty">No leads yet. Paste a demo input above to see the pipeline in action.</p>`}
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Sources</h2><a class="link" href="/platforms">All sources →</a></div>
+        <ul class="mini-list">
+          ${(stats.byPlatform || []).map((p) => `<li><span class="pill">${e(p.platform)}</span><span class="muted">${p.n} lead${p.n === 1 ? '' : 's'}</span></li>`).join('') || '<li class="muted">Nothing extracted yet.</li>'}
+        </ul>
+        <div class="panel-head" style="margin-top:1.2rem"><h2>Top companies</h2></div>
+        <ul class="mini-list">
+          ${(stats.topCompanies || []).map((c) => `<li><span>${e(c.company)}</span><span class="muted">${c.n}</span></li>`).join('') || '<li class="muted">—</li>'}
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Jobs</h2><a class="link" href="/api/jobs" target="_blank" rel="noopener">JSON</a></div>
+      <div id="jobs-table" data-jobs-table>
+        <p class="empty">Loading jobs…</p>
+      </div>
+    </section>
+  `;
+  void platforms;
+  return layout({ title: 'Dashboard', user, body, active: '/dashboard', scripts: ['/app.js'] });
+}
+
+export function jobPage({ user, job }) {
+  const active = ['pending', 'running'].includes(job.status);
+  const statusClass = job.status === 'completed' ? 'ok' : job.status === 'failed' ? 'bad' : job.status === 'partial' ? 'warn' : 'live';
+  const body = `
+    <section class="page-head">
+      <div>
+        <p class="crumb"><a href="/dashboard">Dashboard</a> / Job #${job.id}</p>
+        <h1>${e(job.name)}</h1>
+        <p class="muted">Created ${e(job.created_at)}${job.finished_at ? ` · finished ${e(job.finished_at)}` : ''}</p>
+      </div>
+      <div class="row gap">
+        <span class="status-badge ${statusClass}" data-job-status="${e(job.status)}">${e(job.status)}</span>
+        ${job.lead_count ? `<a class="btn primary" href="/api/export?format=csv&job_id=${job.id}">Download CSV</a>` : ''}
+        ${job.lead_count ? `<a class="btn ghost" href="/api/export?format=json&job_id=${job.id}">JSON</a>` : ''}
+      </div>
+    </section>
+
+    <section class="stat-grid four">
+      <div class="stat"><span class="num">${job.total}</span><span class="lbl">Inputs</span></div>
+      <div class="stat"><span class="num">${job.completed}</span><span class="lbl">Completed</span></div>
+      <div class="stat"><span class="num">${job.failed}</span><span class="lbl">Failed</span></div>
+      <div class="stat"><span class="num">${job.lead_count}</span><span class="lbl">Leads extracted</span></div>
+    </section>
+
+    ${job.error ? `<div class="alert error">${e(job.error)}</div>` : ''}
+
+    <section class="panel" data-job-poll="${active ? job.id : ''}">
+      <h2>Inputs</h2>
+      <div class="table-wrap">
+        <table class="data compact">
+          <thead><tr><th>#</th><th>Input</th><th>Kind</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody>
+            ${job.items.map((it) => `<tr>
+              <td>${it.line_no}</td>
+              <td class="mono clip">${e(it.input_preview)}</td>
+              <td><span class="pill">${e(it.kind || '')}</span></td>
+              <td><span class="status-badge ${it.status === 'done' ? 'ok' : it.status === 'failed' ? 'bad' : 'live'}">${e(it.status)}</span></td>
+              <td class="error-cell">${it.error ? e(it.error) : ''}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${active ? '<p class="muted small" id="job-progress-note">Extraction in progress — this page refreshes automatically.</p>' : ''}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Leads from this job</h2>
+        ${job.lead_count ? `<div class="row gap">
+          <a class="link" href="/leads?job_id=${job.id}">Open in Leads →</a>
+        </div>` : ''}
+      </div>
+      <div data-job-leads="${job.id}">
+        <p class="empty">${active ? 'Leads will appear as each input finishes.' : (job.lead_count ? 'Loading leads…' : 'No leads were extracted for this job.')}</p>
+      </div>
+    </section>
+  `;
+  return layout({ title: `Job #${job.id}`, user, body, active: '/dashboard', scripts: ['/app.js'] });
+}
+
+export function leadsPage({ user, leads, total, filters, jobId }) {
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>Leads</h1>
+        <p class="muted">${total} lead${total === 1 ? '' : 's'} stored${jobId ? ` in job #${e(jobId)}` : ''}.</p>
+      </div>
+      <div class="row gap wrap">
+        <a class="btn primary" href="/api/export?format=csv${filters.q ? `&q=${encodeURIComponent(filters.q)}` : ''}${filters.platform ? `&platform=${encodeURIComponent(filters.platform)}` : ''}${jobId ? `&job_id=${jobId}` : ''}">Export CSV</a>
+        <a class="btn ghost" href="/api/export?format=csv-evidence${jobId ? `&job_id=${jobId}` : ''}">CSV + evidence</a>
+        <a class="btn ghost" href="/api/export?format=json${jobId ? `&job_id=${jobId}` : ''}">JSON</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <form method="get" action="/leads" class="filter-bar">
+        ${jobId ? `<input type="hidden" name="job_id" value="${e(jobId)}">` : ''}
+        <input type="search" name="q" value="${e(filters.q || '')}" placeholder="Search name, email, company, title, location, phone…">
+        <select name="platform">
+          <option value="">All sources</option>
+          ${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${e(k)}" ${filters.platform === k ? 'selected' : ''}>${e(p.name)}</option>`).join('')}
+        </select>
+        <button class="btn" type="submit">Filter</button>
+        ${filters.q || filters.platform || jobId ? `<a class="btn ghost" href="/leads">Clear</a>` : ''}
+      </form>
+
+      ${leads.length ? `
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="select-all" aria-label="Select all"></th>
+              <th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>LinkedIn</th><th>Location</th><th>Source</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${leads.map((l) => `<tr data-lead-row="${l.id}">
+              <td><input type="checkbox" class="row-check" value="${l.id}" aria-label="Select lead ${l.id}"></td>
+              <td><a href="/leads/${l.id}"><strong>${e(l.name || '—')}</strong></a></td>
+              <td>${e(l.title || '—')}</td>
+              <td>${e(l.company || '—')}</td>
+              <td>${l.email ? `<span class="mono">${e(l.email)}</span>` : '—'}</td>
+              <td class="mono">${e(l.phone || '—')}</td>
+              <td>${l.linkedin ? `<a href="${e(safeHref(l.linkedin))}" target="_blank" rel="noopener noreferrer">profile ↗</a>` : '—'}</td>
+              <td>${e(l.location || '—')}</td>
+              <td><span class="pill">${e(l.platform || '')}</span></td>
+              <td><button class="btn ghost small danger" data-delete-lead="${l.id}">Delete</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="bulk-bar">
+        <button class="btn ghost small danger" id="delete-selected">Delete selected</button>
+      </div>` : `<p class="empty">No leads match. <a href="/dashboard">Run an extraction →</a></p>`}
+    </section>
+  `;
+  return layout({ title: 'Leads', user, body, active: '/leads', scripts: ['/app.js'] });
+}
+
+export function leadPage({ user, lead }) {
+  const data = JSON.parse(lead.data);
+  const evidence = JSON.parse(lead.evidence || '[]');
+  const warnings = JSON.parse(lead.warnings || '[]');
+  const socials = data.socials || {};
+  const custom = data.custom || {};
+
+  const fieldRow = (label, value) => {
+    if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return '';
+    const rendered = Array.isArray(value)
+      ? value.map((v) => `<span class="tag">${e(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span>`).join(' ')
+      : /^https?:\/\//.test(String(value))
+        ? `<a href="${e(safeHref(value))}" target="_blank" rel="noopener noreferrer">${e(String(value))}</a>`
+        : `<span class="${/^(email|phone)$/.test(label) ? 'mono' : ''}">${e(String(value))}</span>`;
+    return `<div class="kv"><dt>${e(label)}</dt><dd>${rendered}</dd></div>`;
+  };
+
+  const evidenceRows = evidence.map((ev) => `<tr>
+    <td><span class="pill">${e(ev.field)}</span></td>
+    <td class="mono clip">${e(typeof ev.value === 'object' ? JSON.stringify(ev.value) : String(ev.value ?? ''))}</td>
+    <td>${e(ev.method || '')}</td>
+    <td class="mono small">${e(ev.locator || '')}</td>
+    <td class="snippet">${ev.snippet ? e(ev.snippet) : ''}</td>
+    <td><span class="conf" title="confidence ${Math.round((ev.confidence || 0) * 100)}%"><span style="width:${Math.max(0, Math.min(100, Math.round((ev.confidence || 0) * 100)))}%"></span></span></td>
+  </tr>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <p class="crumb"><a href="/leads">Leads</a> / #${lead.id}</p>
+        <h1>${e(lead.name || lead.company || lead.email || 'Lead')}</h1>
+        <p class="muted">${e(lead.title || '')}${lead.title && lead.company ? ' · ' : ''}${e(lead.company || '')}</p>
+      </div>
+      <div class="row gap">
+        <span class="pill">${e(lead.platform || '')}</span>
+        <span class="pill">completeness ${e(String(data.completeness ?? '—'))}%</span>
+        <button class="btn ghost small danger" data-delete-lead="${lead.id}" data-after-delete="/leads">Delete</button>
+      </div>
+    </section>
+
+    ${warnings.length ? `<div class="alert warn"><strong>Warnings:</strong> ${warnings.map(e).join(' · ')}</div>` : ''}
+
+    <div class="two-col">
+      <section class="panel">
+        <h2>Contact &amp; profile</h2>
+        <dl class="kv-list">
+          ${fieldRow('name', data.name)}
+          ${fieldRow('first_name', data.first_name)}
+          ${fieldRow('last_name', data.last_name)}
+          ${fieldRow('title', data.title)}
+          ${fieldRow('seniority', data.seniority)}
+          ${fieldRow('department', data.department)}
+          ${fieldRow('email', data.email)}
+          ${data.emails?.length > 1 ? fieldRow('all_emails', data.emails.map((x) => x.email)) : ''}
+          ${fieldRow('phone', data.phone)}
+          ${data.phones?.length > 1 ? fieldRow('all_phones', data.phones.map((x) => x.phone)) : ''}
+          ${fieldRow('location', data.location)}
+          ${fieldRow('linkedin', data.socials?.linkedin)}
+          ${Object.entries(socials).filter(([k]) => k !== 'linkedin').map(([k, v]) => fieldRow(`social_${k}`, v)).join('')}
+          ${fieldRow('website', data.website)}
+          ${fieldRow('skills', data.skills)}
+          ${fieldRow('technologies', data.technologies)}
+          ${fieldRow('experience', (data.experience || []).map((x) => [x.title, x.company, x.duration].filter(Boolean).join(' @ ')))}
+          ${fieldRow('education', (data.education || []).map((x) => [x.degree, x.school].filter(Boolean).join(', ')))}
+          ${fieldRow('description', data.description)}
+        </dl>
+      </section>
+
+      <section class="panel">
+        <h2>Company</h2>
+        <dl class="kv-list">
+          ${fieldRow('company', data.company)}
+          ${fieldRow('company_domain', data.company_domain)}
+          ${fieldRow('industry', data.industry)}
+          ${fieldRow('website', data.website)}
+          ${fieldRow('description', data.description)}
+        </dl>
+        ${Object.keys(custom).length ? `
+        <h3 class="sub">Extra fields discovered</h3>
+        <dl class="kv-list">
+          ${Object.entries(custom).map(([k, v]) => fieldRow(k, v)).join('')}
+        </dl>` : ''}
+        <h3 class="sub">Source</h3>
+        <dl class="kv-list">
+          ${fieldRow('source_url', lead.source_url)}
+          ${fieldRow('platform', lead.platform)}
+          ${fieldRow('extracted_at', data.extracted_at)}
+          ${fieldRow('job_id', lead.job_id)}
+        </dl>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Evidence trail</h2><span class="muted small">${evidence.length} field observation${evidence.length === 1 ? '' : 's'}</span></div>
+      ${evidence.length ? `
+      <div class="table-wrap">
+        <table class="data compact">
+          <thead><tr><th>Field</th><th>Value</th><th>Method</th><th>Locator</th><th>Snippet</th><th>Confidence</th></tr></thead>
+          <tbody>${evidenceRows}</tbody>
+        </table>
+      </div>` : `<p class="empty">No evidence records were captured for this lead.</p>`}
+    </section>
+  `;
+  return layout({ title: lead.name || `Lead #${lead.id}`, user, body, active: '/leads', scripts: ['/app.js'] });
+}
+
+export function platformsPage({ user, providers }) {
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>Supported sources</h1>
+        <p class="muted">Every source feeds the same normalizer. Unknown providers are handled by the generic JSON/HTML heuristics too.</p>
+      </div>
+    </section>
+    <section class="source-grid">
+      ${providers.map((p) => `
+      <article class="source-card">
+        <div class="row between">
+          <h3>${e(p.name)}</h3>
+          <span class="pill">${e(p.category)}</span>
+        </div>
+        <p class="muted small">${e(p.shape)}</p>
+        <p>${e(p.notes)}</p>
+        ${p.expectedFields?.length ? `<div class="tags">${p.expectedFields.map((f) => `<span class="tag">${e(f)}</span>`).join('')}</div>` : ''}
+        ${p.fixtures?.length ? `<div class="fixture-row">
+          <span class="muted small">Demo:</span>
+          ${p.fixtures.map((f) => `<button class="chip-btn" data-run-demo="${e(f)}">${e(f.replace('demo://', ''))}</button>`).join('')}
+        </div>` : ''}
+      </article>`).join('')}
+    </section>
+    <p class="muted small center">Demo buttons run the full pipeline on bundled offline fixtures and store the leads in your account.</p>
+  `;
+  return layout({ title: 'Sources', user, body, active: '/platforms', scripts: ['/app.js'] });
+}
+
+export function demoPage({ user, fixtures }) {
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>Demo data</h1>
+        <p class="muted">Bundled fixtures that mirror real provider payloads (Apollo, Hunter, Snov, Lusha, Prospeo, Outscraper, Volza, Dollar Business, LinkedIn, Crunchbase, ZoomInfo, RocketReach, GitHub, directories, company sites, CSV, vCard). No network needed.</p>
+      </div>
+      ${user ? '' : `<a class="btn primary" href="/login?next=/demo">Sign in to run demos</a>`}
+    </section>
+    <section class="panel">
+      <div class="table-wrap">
+        <table class="data compact">
+          <thead><tr><th>Fixture</th><th>Input</th><th>Type</th><th></th></tr></thead>
+          <tbody>
+            ${fixtures.map((f) => `<tr>
+              <td><strong>${e(f.key)}</strong></td>
+              <td class="mono">demo://${e(f.key)}</td>
+              <td><span class="pill">${e(f.kind)}</span></td>
+              <td>${user ? `<button class="btn small" data-run-demo="demo://${e(f.key)}">Run extraction</button>` : ''}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div id="extract-status" class="status-line" aria-live="polite"></div>
+    </section>
+  `;
+  return layout({ title: 'Demo data', user, body, active: '/demo', scripts: ['/app.js'] });
+}

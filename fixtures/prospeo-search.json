@@ -1,0 +1,48 @@
+{
+  "error": false,
+  "data": [
+    {
+      "person": {
+        "first_name": "Lucas",
+        "last_name": "Fernandes",
+        "full_name": "Lucas Fernandes",
+        "email": "lucas.fernandes@auroraequipment.com.br",
+        "linkedin_url": "https://www.linkedin.com/in/lucas-fernandes-equip",
+        "current_job_title": "Export Director",
+        "location": { "city": "Sao Paulo", "state": "SP", "country": "Brazil" },
+        "mobile_number": "+55 11 98765 4321",
+        "skills": ["International Trade", "Cargo Logistics", "Negotiation"]
+      },
+      "company": {
+        "name": "Aurora Equipment",
+        "domain": "auroraequipment.com.br",
+        "website_url": "https://auroraequipment.com.br",
+        "industry": "Industrial Equipment",
+        "employee_range": "501-1000",
+        "founded": 1994,
+        "description": "Aurora Equipment manufactures agricultural and construction machinery for export markets.",
+        "technologies": ["Salesforce", "HubSpot", "SAP"],
+        "linkedin_url": "https://www.linkedin.com/company/aurora-equipment",
+        "phone": "+55 11 4002 8922"
+      }
+    },
+    {
+      "person": {
+        "first_name": "Hannah",
+        "last_name": "Kowalski",
+        "full_name": "Hannah Kowalski",
+        "email": "hannah@retailnorthwind.de",
+        "linkedin_url": "https://www.linkedin.com/in/hannah-kowalski-retail",
+        "current_job_title": "Category Buyer",
+        "location": { "city": "Berlin", "country": "Germany" }
+      },
+      "company": {
+        "name": "Retail Northwind",
+        "domain": "retailnorthwind.de",
+        "industry": "Retail",
+        "employee_range": "1001-5000"
+      }
+    }
+  ],
+  "meta": { "total_count": 2 }
+}
