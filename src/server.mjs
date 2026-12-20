@@ -19,6 +19,8 @@ import { toCsv, toJsonExport, buildColumns, exportFilename } from './lib/export.
 import { providerSummary, PROVIDERS } from './providers/index.mjs';
 import { listFixtures } from './lib/fetch.mjs';
 import * as views from './views.mjs';
+import { registerEximRoutes } from './exim-routes.mjs';
+import { processRun } from './lib/exim/runs.mjs';
 
 const router = new Router();
 
@@ -365,6 +367,19 @@ router.post('/api/extract', async (req, res) => {
     input: result.input, kind: result.kind, platform: result.platform, source_url: result.sourceUrl,
     meta: result.meta, count: result.leads.length, leads: result.leads,
   });
+});
+
+// ---------- EXIM Buyer Intelligence + CRM add-on ----------
+// Routes are registered here so the existing LeadForge surface stays untouched.
+registerEximRoutes(router, {
+  sendPage,
+  startRunInBackground: (runId) => {
+    // Manual, on-demand runs only: executed right after the request is accepted
+    // (no scheduler, no timer, no cron).
+    setImmediate(() => {
+      processRun(runId).catch((err) => console.error('[exim] run failed:', err.message));
+    });
+  },
 });
 
 // ---------- Upload parsing (multipart/form-data, minimal) ----------

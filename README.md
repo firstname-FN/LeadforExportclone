@@ -25,6 +25,63 @@ export them as **CSV / CSV + evidence / JSON**.
 
 ---
 
+## EXIM Buyer Intelligence + CRM (add-on)
+
+Built into the same app and the same SQLite database — nothing that existed before was changed or removed.
+
+For an Indian merchant exporter targeting direct importers, wholesale distributors, retail chains, OEMs and trade associations in USA, UK, Europe, UAE, Middle East, Africa and Asia across 12 commodity groups (Basmati & non-basmati rice, Pulses, Red Chilli, Spices, Guar Gum, Tea & Coffee, Marbles, Insulated Wires, Nuts & Bolts, Barriers, Towels & Bedsheets, T-shirts & Carpets):
+
+| Surface | What it does |
+| --- | --- |
+| `/exim` | Buyer-intelligence dashboard: monthly target (500), shortfall + carry-over per commodity, KPI panel vs benchmarks, tier/status/region/source breakdowns |
+| `/exim/leads` | CRM buyer list with tier, score, channel icons, inline status, filters; CSV/JSON export |
+| `/exim/leads/:id` | Buyer record: contact + company, transparent score breakdown, CRM status edit form, trade details, outreach activity log |
+| `/exim/run` | **Manual** buyer-discovery run (no scheduler, nothing on a timer) — pick commodities, regions, sources |
+| `/exim/runs`, `/exim/runs/:id` | Run history and per-run report (found / admitted / rejected / shortfall / carried forward) |
+| `/exim/import` | Paste or upload any export you already own (Volza, Dollar Business, BE Exports, Panjiva, ExportGenius, sheets, saved HTML) — cleaned, column-mapped, gated; enrichment queue for rows without a channel |
+| `/exim/sources` | Free sources, target profile, rules |
+
+**Lead gate (same rule as the extractor):** a row becomes a buyer only with an email or phone (generic `info@`/`sales@` accepted). A row with only a website/company goes to the **enrichment queue** — the company's public homepage/contact page is read (robots.txt respected) for an email, phone, website and socials, and it is admitted only if one is found. Brokers/agents/indenters are rejected. No paid port-data login is ever bypassed; upload your own export instead.
+
+**Dedupe:** identity = company domain → email → phone → company+city. An existing buyer only gets its *empty* fields filled; `repeat_buyer` is set and `last_seen_at` refreshed when the same buyer is seen again in a later run/import. A duplicate inside the *same* run just fills fields and re-scores (it is not flagged repeat).
+
+**Scoring:** deterministic 0–100 ICP score with a visible reason list (contact channels 25, target role 25, target region 15, commodity match 20, org type 10, FCL/order value 10, repeat +5; broker −25). Tiers A ≥ 75, B ≥ 55, C ≥ 35, D below.
+
+**Shortfall policy:** after each run, `target − admitted` is reported and the uncovered commodity segments are written to `exim_carryover`; the next manual run searches the carried-forward commodities first. The admission gate is never relaxed to hit the target.
+
+**Free sources (₹0):** DuckDuckGo HTML endpoint (no key), optional free-tier Brave Search or Serper keys (`EXIM_SEARCH_PROVIDER=brave|serper`, `EXIM_SEARCH_API_KEY=…`), OpenStreetMap Overpass API, public association/directory member pages, company websites, and your own uploaded exports. Because the preview sandbox has no outbound internet, the run form also offers an **offline sample source** (`sample: offline demo discovery`) backed by bundled demo results in `fixtures/exim/`, so the whole pipeline can be demonstrated without network access.
+
+### EXIM API (all under the existing session auth)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/exim/meta` | Commodities, regions, roles, KPI benchmarks, search-provider status |
+| `GET` | `/api/exim/stats?month=YYYY-MM` | KPI roll-up, carry-over, recent runs |
+| `GET` | `/api/exim/carryover?month=` | Carry-over rows + next-run priority segments |
+| `GET` | `/api/exim/leads` | List buyers: `q`, `tier`, `region`, `industry`, `status`, `repeat=1`, `min_score`, `sort`, `limit`, `offset` |
+| `POST` | `/api/exim/leads` | Add/merge buyers (`{leads:[…]}` or one lead; email or phone required) |
+| `GET`/`PUT`/`DELETE` | `/api/exim/leads/:id` | Read (with events), update (re-scores), delete |
+| `GET` | `/api/exim/leads/export?format=csv\|json` | Export the buyer list (CSV is Excel/Sheets-safe, BOM + formula neutralisation) |
+| `POST` | `/api/exim/import` | Import CSV/TSV/JSON text (`{content, source}`) |
+| `POST` | `/api/exim/import/url` | Extract a public URL through the universal extractor into the CRM |
+| `GET` | `/api/exim/seeds?status=` | Enrichment queue |
+| `POST` | `/api/exim/enrich` | Drain the enrichment queue now (`{limit}`) |
+| `POST` | `/api/exim/runs` | **Manual** run: `{name, target, industries[], regions[], sources[{kind,value}], maxQueries, maxPages, enrich}` → `202 {runId}`; add `sync:true` to get `201` with the finished run |
+| `GET` | `/api/exim/runs`, `/api/exim/runs/:id`, `DELETE /api/exim/runs/:id` | Run history / detail / delete |
+
+Run source kinds: `query` (free web search; value optional — auto-built from commodities × regions), `directory` (public member list URL), `url` (company/contact page), `overpass` (OpenStreetMap wholesalers for a product term), `sample` (bundled offline demo discovery).
+
+Example manual run:
+
+```bash
+curl -s -X POST http://localhost:8787/api/exim/runs \
+  -H 'x-lf-token: <session token>' -H 'content-type: application/json' \
+  -d '{"target":500,"industries":["rice","spices"],"regions":["uae","uk"],"sources":[{"kind":"sample"}]}'
+# → 202 {"ok":true,"runId":1,"status":"pending",...}   then GET /api/exim/runs/1
+```
+
+Demo seed: `npm run seed` also loads `fixtures/exim/sample-trade-export.csv` (Volza-style rows) into the EXIM CRM and imports the demo LeadForge job's leads (fill-missing dedupe), leaving 4 enrichment seeds pending.
+
 ## Quick start
 
 Requires **Node.js ≥ 22.5** (uses the built-in `node:sqlite`; no native build).

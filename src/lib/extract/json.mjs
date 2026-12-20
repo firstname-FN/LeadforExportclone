@@ -363,7 +363,7 @@ export function extractRecord(obj, b, opts = {}) {
         const s = valueToString(value);
         if (s && !s.includes('@')) {
           b.offer('website', s, { method, locator: loc, snippet: s, confidence: 0.7 });
-          if (isCompanyRecord || companyContext) b.offer('company_domain', s, { method, locator: loc, snippet: s, confidence: 0.75 });
+          if (isCompanyRecord || companyContext || context === 'trade') b.offer('company_domain', s, { method, locator: loc, snippet: s, confidence: 0.75 });
         }
         return;
       }

@@ -1,0 +1,435 @@
+// HTTP routes for the EXIM Buyer Intelligence + CRM add-on.
+// Registered from server.mjs after the existing routes; nothing in the
+// original LeadForge routes is modified.
+
+import { getDb, audit } from './lib/db.mjs';
+import {
+  sendJson, readJson, readForm, sendText, redirect, HttpError,
+} from './lib/http.mjs';
+import { readBody } from './lib/http.mjs';
+import { requireUser, requirePageUser } from './lib/auth.mjs';
+import { listJobs } from './lib/jobs.mjs';
+import * as eximViews from './exim-views.mjs';
+import {
+  eximStats, listEximLeads, getEximLead, updateEximLead, deleteEximLead, addEvent, eximToCsv, eximToJson,
+  listCarryover, nextPrioritySegments, currentMonth,
+} from './lib/exim/crm.mjs';
+import { importPasted, importRows, extractFromUrlForCrm } from './lib/exim/importers.mjs';
+import { createRun, processRun, getRun, listRuns, deleteRun, waitForRun } from './lib/exim/runs.mjs';
+import { INDUSTRIES, REGIONS, TARGET_ROLES, KPI_BENCHMARKS, CRM_STATUSES } from './lib/exim/taxonomy.mjs';
+import { buildQueries } from './lib/exim/discovery.mjs';
+
+/** Parse a multipart upload (single "file" field) and optional text fields. */
+async function parseMultipart(req, limit = 5_000_000) {
+  const contentType = String(req.headers['content-type'] || '');
+  const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!boundaryMatch) return null;
+  const boundary = boundaryMatch[1] || boundaryMatch[2];
+  const chunks = []; let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new HttpError(413, 'Upload too large (max 5 MB)');
+    chunks.push(chunk);
+  }
+  const buffer = Buffer.concat(chunks);
+  const boundaryBuf = Buffer.from('--' + boundary);
+  const parts = [];
+  let index = buffer.indexOf(boundaryBuf);
+  while (index !== -1) {
+    const next = buffer.indexOf(boundaryBuf, index + boundaryBuf.length);
+    if (next === -1) break;
+    parts.push(buffer.subarray(index + boundaryBuf.length, next));
+    index = next;
+  }
+  const fields = {};
+  let file = null;
+  for (const part of parts) {
+    const headerEnd = part.indexOf('\r\n\r\n');
+    if (headerEnd === -1) continue;
+    const headers = part.subarray(0, headerEnd).toString('utf8');
+    let body = part.subarray(headerEnd + 4);
+    const nameMatch = headers.match(/name="([^"]*)"/i);
+    if (!nameMatch) continue;
+    const filenameMatch = headers.match(/filename="([^"]*)"/i);
+    if (filenameMatch) {
+      let content = body.toString('utf8');
+      if (content.endsWith('\r\n')) content = content.slice(0, -2);
+      file = { filename: filenameMatch[1], content };
+    } else {
+      let val = body.toString('utf8');
+      if (val.endsWith('\r\n')) val = val.slice(0, -2);
+      fields[nameMatch[1]] = val;
+    }
+  }
+  return { file, fields };
+}
+
+
+/** Parse the HTML run form (multi-value industries/regions + comma-free sources lines). */
+function parseRunForm(raw) {
+  const params = new URLSearchParams(String(raw || ''));
+  const industries = params.getAll('industries').filter(Boolean);
+  const regions = params.getAll('regions').filter(Boolean);
+  const sourcesRaw = params.get('sources') || '';
+  const sources = sourcesRaw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/^(query|directory|url|domain|overpass|sample)\s*:\s*(.+)$/i);
+    return m ? { kind: m[1].toLowerCase(), value: m[2].trim() } : { kind: 'query', value: line };
+  });
+  return {
+    name: params.get('name') || '',
+    target: Number(params.get('target')) || 500,
+    industries, regions, sources,
+    maxQueries: Number(params.get('maxQueries')) || 6,
+    maxPages: Number(params.get('maxPages')) || 10,
+    // Checkbox semantics: an unchecked box sends nothing, so explicit "enrich=0" is
+    // the only way to disable; the default (no field) is also enrich-on.
+    enrich: params.get('enrich') !== '0',
+  };
+}
+
+export function registerEximRoutes(router, { sendPage, startRunInBackground }) {
+  const withPage = (res, status, html) => sendPage(res, status, html);
+
+  // ---------- Pages ----------
+
+  router.get('/exim', (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const stats = eximStats(user.id);
+    withPage(res, 200, eximViews.eximDashboardPage({ user, stats }));
+  });
+
+  router.get('/exim/leads', (req, res, { query }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const filters = {
+      q: query.get('q') || '', tier: query.get('tier') || '', region: query.get('region') || '',
+      industry: query.get('industry') || '', status: query.get('status') || '', repeat: query.get('repeat') || '',
+      sort: query.get('sort') || 'score',
+    };
+    const { leads, total } = listEximLeads(user.id, { ...filters, limit: 300 });
+    const stats = eximStats(user.id);
+    withPage(res, 200, eximViews.eximLeadsPage({ user, leads, total, filters, stats }));
+  });
+
+  router.get('/exim/leads/:id', (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const lead = getEximLead(user.id, Number(params.id));
+    if (!lead) return withPage(res, 404, eximViews.eximLeadsPage({ user, leads: [], total: 0, filters: {}, stats: eximStats(user.id) }));
+    withPage(res, 200, eximViews.eximLeadPage({ user, lead }));
+  });
+
+  router.post('/exim/leads/:id/update', async (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req);
+    const patch = {};
+    for (const k of ['status', 'title', 'email', 'phone', 'website', 'location', 'country', 'notes']) {
+      if (form[k] !== undefined) patch[k] = form[k];
+    }
+    const result = updateEximLead(user.id, Number(params.id), patch);
+    if (!result) throw new HttpError(404, 'Buyer not found', 'not_found');
+    redirect(res, `/exim/leads/${params.id}`);
+  });
+
+  router.post('/exim/leads/:id/activity', async (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req);
+    const lead = getEximLead(user.id, Number(params.id));
+    if (!lead) throw new HttpError(404, 'Buyer not found', 'not_found');
+    const channel = ['email', 'phone', 'whatsapp', 'linkedin', 'other'].includes(form.channel) ? form.channel : 'other';
+    addEvent(user.id, lead.id, 'outreach', channel, String(form.body || '').slice(0, 300) || null);
+    if (lead.status === 'new') updateEximLead(user.id, lead.id, { status: 'contacted' });
+    redirect(res, `/exim/leads/${params.id}`);
+  });
+
+  router.post('/exim/run', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const ct = String(req.headers['content-type'] || '');
+    let payload;
+    if (ct.includes('application/json')) payload = await readJson(req, 1_000_000).catch(() => ({}));
+    else payload = parseRunForm(await readBody(req, 500_000));
+    const { runId, target, month } = createRun(user.id, payload);
+    const finished = await processRun(runId);
+    const summary = {
+      runId, status: finished?.status, target, month,
+      found: finished?.found ?? 0, admitted: finished?.admitted ?? 0, rejected: finished?.rejected ?? 0,
+      shortfall: finished?.shortfall ?? 0, carried_forward: finished?.carried_forward ?? 0,
+      error: finished?.error || null,
+    };
+    if (ct.includes('application/json')) return sendJson(res, 200, { ok: true, ...summary, run: finished });
+    redirect(res, `/exim/run?result=${encodeURIComponent(JSON.stringify(summary))}`);
+  });
+
+  router.get('/exim/run', (req, res, { query }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const month = currentMonth();
+    const carryover = nextPrioritySegments(user.id, month);
+    let result = null;
+    const raw = query.get('result');
+    if (raw) { try { result = JSON.parse(raw); } catch { result = null; } }
+    withPage(res, 200, eximViews.eximRunPage({ user, carryover, result, searchProvider: process.env.EXIM_SEARCH_PROVIDER || 'ddg' }));
+  });
+
+  router.get('/exim/runs', (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const runs = listRuns(user.id);
+    withPage(res, 200, eximViews.eximRunsPage({ user, runs }));
+  });
+
+  router.get('/exim/runs/:id', (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const run = getRun(user.id, Number(params.id));
+    if (!run) return withPage(res, 404, eximViews.eximRunsPage({ user, runs: listRuns(user.id) }));
+    withPage(res, 200, eximViews.eximRunDetailPage({ user, run }));
+  });
+
+  router.get('/exim/import', (req, res, { query }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const db = getDb();
+    const seeds = db.prepare('SELECT COUNT(*) AS n FROM exim_seeds WHERE user_id = ?').get(user.id).n;
+    const pendingSeeds = db.prepare("SELECT COUNT(*) AS n FROM exim_seeds WHERE user_id = ? AND status = 'pending'").get(user.id).n;
+    let result = null;
+    const raw = query.get('result');
+    if (raw) { try { result = JSON.parse(raw); } catch { result = null; } }
+    withPage(res, 200, eximViews.eximImportPage({ user, seeds, pendingSeeds, jobs: listJobs(user.id), result }));
+  });
+
+  router.post('/exim/import', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req);
+    const content = String(form.content || '');
+    const source = String(form.source || 'paste').trim().slice(0, 80) || 'paste';
+    const result = importPasted(getDb(), user.id, content, { source });
+    audit(user.id, 'exim.import.web', { source, ...result });
+    redirect(res, `/exim/import?result=${encodeURIComponent(JSON.stringify(result))}`);
+  });
+
+  router.post('/exim/import/upload', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const parsed = await parseMultipart(req);
+    if (!parsed || !parsed.file) throw new HttpError(400, 'No file was uploaded', 'bad_request');
+    const source = String(parsed.fields.source || parsed.file.filename || 'upload').trim().slice(0, 80);
+    const result = importPasted(getDb(), user.id, parsed.file.content, { source: source.startsWith('upload:') ? source : `upload:${source}` });
+    audit(user.id, 'exim.import.upload', { source, filename: parsed.file.filename, ...result });
+    redirect(res, `/exim/import?result=${encodeURIComponent(JSON.stringify(result))}`);
+  });
+
+  router.post('/exim/import/leadforge', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req);
+    const db = getDb();
+    const jobId = form.job_id ? Number(form.job_id) : null;
+    const rows = jobId
+      ? db.prepare('SELECT * FROM leads WHERE user_id = ? AND job_id = ? ORDER BY id').all(user.id, jobId)
+      : db.prepare('SELECT * FROM leads WHERE user_id = ? ORDER BY id').all(user.id);
+    const rowsForImport = rows.map((row) => {
+      let data = {};
+      try { data = JSON.parse(row.data || '{}'); } catch { data = {}; }
+      return {
+        company: row.company || '', contact_name: row.name || '', title: row.title || '',
+        email: row.email || '', phone: row.phone || '', website: data.website || '',
+        company_domain: row.company_domain || '', location: row.location || '', country: '',
+        industry: row.industry || '', linkedin: row.linkedin || '', products: '',
+        source_url: row.source_url || '', socials: data.socials || {}, trade: data.custom || {},
+      };
+    });
+    const result = importRows(db, user.id, rowsForImport, { source: jobId ? `leadforge:job#${jobId}` : 'leadforge:all' });
+    audit(user.id, 'exim.import.leadforge', { jobId, ...result });
+    redirect(res, `/exim/import?result=${encodeURIComponent(JSON.stringify(result))}`);
+  });
+
+  router.post('/exim/enrich', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    // Persist the enrichment pass as a manual run so it shows in run history.
+    const { runId } = createRun(user.id, { mode: 'enrich', name: `Enrichment pass — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, sources: [] });
+    const finished = await processRun(runId, { enrichLimit: 25 });
+    audit(user.id, 'exim.enrich', { runId, promoted: finished?.admitted ?? 0 });
+    redirect(res, `/exim/import?result=${encodeURIComponent(JSON.stringify({ enriched: finished?.admitted ?? 0, processed: finished?.found ?? 0, pending: finished?.summary?.seeds_pending ?? 0 }))}`);
+  });
+
+  router.get('/exim/sources', (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    withPage(res, 200, eximViews.eximSourcesPage({ user }));
+  });
+
+  // ---------- API: runs ----------
+
+  router.post('/api/exim/runs', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 1_000_000).catch(() => ({}));
+    const { runId, month, target } = createRun(user.id, body || {});
+    if (body?.wait === true || body?.sync === true) {
+      const run = await processRun(runId);
+      return sendJson(res, 201, { ok: true, runId, status: run?.status, run });
+    }
+    if (startRunInBackground) startRunInBackground(runId);
+    sendJson(res, 202, { ok: true, runId, month, target, status: 'pending', poll: `/api/exim/runs/${runId}` });
+  });
+
+  router.get('/api/exim/runs', (req, res) => {
+    const user = requireUser(req);
+    sendJson(res, 200, { runs: listRuns(user.id) });
+  });
+
+  router.get('/api/exim/runs/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    const run = getRun(user.id, Number(params.id));
+    if (!run) return jsonNotFound(res, 'Run not found');
+    sendJson(res, 200, run);
+  });
+
+  router.delete('/api/exim/runs/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    if (!deleteRun(user.id, Number(params.id))) return jsonNotFound(res, 'Run not found');
+    sendJson(res, 200, { ok: true });
+  });
+
+  // ---------- API: leads ----------
+
+  router.get('/api/exim/leads', (req, res, { query }) => {
+    const user = requireUser(req);
+    const filters = {
+      q: query.get('q') || '', status: query.get('status') || '', tier: query.get('tier') || '',
+      region: query.get('region') || '', industry: query.get('industry') || '', repeat: query.get('repeat') || '',
+      minScore: query.get('min_score') || undefined,
+      limit: query.get('limit') || 200, offset: query.get('offset') || 0, sort: query.get('sort') || 'score',
+    };
+    const { leads, total } = listEximLeads(user.id, filters);
+    sendJson(res, 200, { total, count: leads.length, leads });
+  });
+
+  router.get('/api/exim/leads/export', (req, res, { query }) => {
+    const user = requireUser(req);
+    const format = (query.get('format') || 'csv').toLowerCase();
+    const filters = {
+      q: query.get('q') || '', status: query.get('status') || '', tier: query.get('tier') || '',
+      region: query.get('region') || '', industry: query.get('industry') || '', repeat: query.get('repeat') || '',
+      limit: 5000, sort: query.get('sort') || 'score',
+    };
+    const { leads } = listEximLeads(user.id, filters);
+    if (format === 'json') {
+      audit(user.id, 'exim.export.json', { count: leads.length });
+      return sendText(res, 200, eximToJson(leads), 'application/json; charset=utf-8', {
+        'content-disposition': `attachment; filename="leadforge-exim-buyers-${currentMonth()}.json"`,
+      });
+    }
+    audit(user.id, 'exim.export.csv', { count: leads.length });
+    return sendText(res, 200, eximToCsv(leads), 'text/csv; charset=utf-8', {
+      'content-disposition': `attachment; filename="leadforge-exim-buyers-${currentMonth()}.csv"`,
+    });
+  });
+
+  router.get('/api/exim/leads/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    const lead = getEximLead(user.id, Number(params.id));
+    if (!lead) return jsonNotFound(res, 'Buyer not found');
+    sendJson(res, 200, lead);
+  });
+
+  router.put('/api/exim/leads/:id', async (req, res, { params }) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 500_000).catch(() => ({}));
+    const result = updateEximLead(user.id, Number(params.id), body || {});
+    if (!result) return jsonNotFound(res, 'Buyer not found');
+    if (result.error) return sendJson(res, 400, { error: result.error, code: 'bad_request' });
+    sendJson(res, 200, result);
+  });
+
+  router.delete('/api/exim/leads/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    if (!deleteEximLead(user.id, Number(params.id))) return jsonNotFound(res, 'Buyer not found');
+    sendJson(res, 200, { ok: true });
+  });
+
+  router.post('/api/exim/leads', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 1_000_000).catch(() => ({}));
+    const db = getDb();
+    const rows = Array.isArray(body?.leads) ? body.leads : Array.isArray(body) ? body : [body?.lead || body];
+    const result = importRows(db, user.id, rows, { source: String(body?.source || 'manual').slice(0, 80), runId: null });
+    if (!result.admitted) return sendJson(res, 422, { ok: false, error: 'No lead admitted: a row needs an email or phone (rows without a contact channel go to the enrichment queue).', ...result });
+    sendJson(res, 201, { ok: true, ...result });
+  });
+
+  // ---------- API: imports & enrichment ----------
+
+  router.post('/api/exim/import', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 3_000_000).catch(() => ({}));
+    const content = typeof body?.content === 'string' ? body.content : JSON.stringify(body?.rows || []);
+    const result = importPasted(getDb(), user.id, content, { source: String(body?.source || 'api-import').slice(0, 80) });
+    sendJson(res, 201, { ok: true, ...result });
+  });
+
+  router.post('/api/exim/import/url', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    const url = typeof body?.url === 'string' ? body.url.trim() : '';
+    if (!url) return sendJson(res, 400, { error: 'Field "url" is required', code: 'bad_request' });
+    const result = await extractFromUrlForCrm(getDb(), user.id, url, { source: 'api-import-url' });
+    sendJson(res, 201, { ok: true, ...result });
+  });
+
+  router.post('/api/exim/enrich', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 100_000).catch(() => ({}));
+    const result = await enrichSeeds(user.id, { limit: Math.min(Number(body?.limit) || 25, 100) });
+    sendJson(res, 200, { ok: true, ...result });
+  });
+
+  router.get('/api/exim/seeds', (req, res, { query }) => {
+    const user = requireUser(req);
+    const db = getDb();
+    const status = query.get('status') || '';
+    const limit = Math.min(Number(query.get('limit') || 200) || 200, 1000);
+    const seeds = status
+      ? db.prepare('SELECT * FROM exim_seeds WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT ?').all(user.id, status, limit)
+      : db.prepare('SELECT * FROM exim_seeds WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(user.id, limit);
+    sendJson(res, 200, { count: seeds.length, seeds });
+  });
+
+  // ---------- API: stats & meta ----------
+
+  router.get('/api/exim/stats', (req, res, { query }) => {
+    const user = requireUser(req);
+    sendJson(res, 200, eximStats(user.id, query.get('month') || currentMonth()));
+  });
+
+  router.get('/api/exim/carryover', (req, res, { query }) => {
+    const user = requireUser(req);
+    const month = query.get('month') || null;
+    sendJson(res, 200, { month, carryover: listCarryover(user.id, month), priority: nextPrioritySegments(user.id, month || currentMonth()) });
+  });
+
+  router.get('/api/exim/meta', (req, res) => {
+    sendJson(res, 200, {
+      industries: INDUSTRIES,
+      regions: REGIONS,
+      target_roles: TARGET_ROLES,
+      kpi_benchmarks: KPI_BENCHMARKS,
+      statuses: CRM_STATUSES,
+      search_provider: process.env.EXIM_SEARCH_PROVIDER || 'ddg',
+      search_key_configured: Boolean(process.env.EXIM_SEARCH_API_KEY),
+      sample_queries: buildQueries({ limit: 5 }),
+    });
+  });
+}
+
+function jsonNotFound(res, message) {
+  sendJson(res, 404, { error: message, code: 'not_found' });
+}
+
+export { waitForRun, processRun };

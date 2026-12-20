@@ -48,8 +48,8 @@ export function createJobFromFile(userId, filename, content) {
   return { jobId, total: 1 };
 }
 
-/** Process an extracted result into leads rows. */
-function storeLeads(db, userId, jobId, result) {
+/** Process an extracted result into leads rows; dropped rows go to job_dropped. */
+function storeLeads(db, userId, jobId, result, jobItemId = null) {
   const insert = db.prepare(`
     INSERT INTO leads (user_id, job_id, source_url, platform, name, title, company, company_domain, email, phone, linkedin, location, industry, data, evidence, warnings, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -78,7 +78,22 @@ function storeLeads(db, userId, jobId, result) {
     stored++;
     void info;
   }
-  return stored;
+  let dropped = 0;
+  if (Array.isArray(result.dropped) && result.dropped.length) {
+    const insertDropped = db.prepare(`
+      INSERT INTO job_dropped (job_id, job_item_id, user_id, source_url, platform, name, title, company, company_domain, email, phone, location, industry, custom, drop_reason, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const d of result.dropped) {
+      insertDropped.run(
+        jobId, jobItemId, userId, d.source_url || null, d.platform || null, d.name || null, d.title || null,
+        d.company || null, d.company_domain || null, d.email || null, d.phone || null, d.location || null,
+        d.industry || null, JSON.stringify(d.custom || {}), d.drop_reason || 'no_contact_channel', nowIso(),
+      );
+      dropped++;
+    }
+  }
+  return { stored, dropped };
 }
 
 /** Process one pending item. */
@@ -90,13 +105,16 @@ async function processItem(db, item) {
     const asFile = ['csv', 'tsv', 'vcard', 'json', 'html', 'file'].includes(item.kind)
       && !/^\s*(?:https?:|demo:)/i.test(item.input)
       && (/^\s*[{\[<]/.test(item.input) || /^\s*BEGIN:VCARD/i.test(item.input) || item.kind === 'csv' || item.kind === 'tsv' || item.kind === 'vcard' || item.kind === 'file');
-    const result = await extractForInput(item.input, { maxPages: config.plan.limits.crawlPagesPerUrl, asFile, fileKind: item.kind });
+    const result = await extractForInput(item.input, {
+      maxPages: config.plan.limits.crawlPagesPerUrl, asFile, fileKind: item.kind, includeDropped: true,
+    });
     const db2 = getDb();
-    const stored = storeLeads(db2, job.user_id, job.id, result);
-    db2.prepare('UPDATE job_items SET status = ?, finished_at = ?, error = NULL, result_lead_id = ? WHERE id = ?')
-      .run('done', nowIso(), null, item.id);
+    const { stored, dropped } = storeLeads(db2, job.user_id, job.id, result, item.id);
+    const note = dropped ? `${dropped} row(s) dropped: no email, phone, website or social profile` : null;
+    db2.prepare('UPDATE job_items SET status = ?, finished_at = ?, error = ?, result_lead_id = ? WHERE id = ?')
+      .run('done', nowIso(), note, null, item.id);
     db2.prepare('UPDATE jobs SET completed = completed + 1 WHERE id = ?').run(job.id);
-    return stored;
+    return stored + dropped;
   } catch (err) {
     const code = err.code || 'extract_error';
     const message = err.message || 'Extraction failed';
@@ -183,20 +201,35 @@ export async function waitForJob(jobId, timeoutMs = 30000) {
 
 export function listJobs(userId) {
   return getDb().prepare(`
-    SELECT j.*, (SELECT COUNT(*) FROM leads l WHERE l.job_id = j.id) AS lead_count
+    SELECT j.*,
+      (SELECT COUNT(*) FROM leads l WHERE l.job_id = j.id) AS lead_count,
+      (SELECT COUNT(*) FROM job_dropped d WHERE d.job_id = j.id) AS dropped_count
     FROM jobs j WHERE j.user_id = ? ORDER BY j.id DESC LIMIT 200
   `).all(userId);
 }
 
 export function getJob(userId, jobId) {
-  const job = getDb().prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').get(jobId, userId);
+  const db = getDb();
+  const job = db.prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').get(jobId, userId);
   if (!job) return null;
-  job.items = getDb().prepare(`
+  job.items = db.prepare(`
     SELECT id, line_no, substr(input, 1, 220) AS input_preview, kind, status, error, started_at, finished_at
     FROM job_items WHERE job_id = ? ORDER BY line_no
   `).all(jobId);
-  job.lead_count = getDb().prepare('SELECT COUNT(*) AS n FROM leads WHERE job_id = ?').get(jobId).n;
+  job.lead_count = db.prepare('SELECT COUNT(*) AS n FROM leads WHERE job_id = ?').get(jobId).n;
+  job.dropped_count = db.prepare('SELECT COUNT(*) AS n FROM job_dropped WHERE job_id = ?').get(jobId).n;
+  job.dropped = db.prepare(`
+    SELECT id, company, name, title, email, phone, location, platform, source_url, drop_reason, custom
+    FROM job_dropped WHERE job_id = ? ORDER BY id DESC LIMIT 100
+  `).all(jobId);
   return job;
+}
+
+export function listDropped(userId, jobId) {
+  return getDb().prepare(`
+    SELECT id, job_id, company, name, title, email, phone, location, platform, source_url, drop_reason, custom, created_at
+    FROM job_dropped WHERE user_id = ? AND job_id = ? ORDER BY id DESC LIMIT 1000
+  `).all(userId, jobId);
 }
 
 export function deleteJob(userId, jobId) {
@@ -204,6 +237,7 @@ export function deleteJob(userId, jobId) {
   const job = db.prepare('SELECT id FROM jobs WHERE id = ? AND user_id = ?').get(jobId, userId);
   if (!job) return false;
   db.prepare('DELETE FROM leads WHERE job_id = ? AND user_id = ?').run(jobId, userId);
+  db.prepare('DELETE FROM job_dropped WHERE job_id = ? AND user_id = ?').run(jobId, userId);
   db.prepare('DELETE FROM jobs WHERE id = ?').run(jobId);
   audit(userId, 'job.delete', { jobId });
   return true;

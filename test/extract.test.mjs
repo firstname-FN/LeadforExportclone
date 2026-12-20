@@ -127,19 +127,67 @@ test('Outscraper places: nested arrays flattened to one lead per place', async (
   assert.ok(bistro.data.socials.instagram);
 });
 
-test('Volza and Dollar Business trade rows are distinct, not merged', async () => {
+test('lead gate: trade rows without any contact channel are dropped, rows with contact are kept and remain distinct', async () => {
   const volza = await extractForInput('demo://volza-shipments');
-  assert.equal(volza.leads.length, 4);
-  const meridian = volza.leads.filter((l) => l.company === 'Meridian Textiles Pvt Ltd');
-  assert.equal(meridian.length, 2, 'two shipments for same importer stay separate');
-  assert.equal(meridian[0].data.custom.hs_code, '5407.52');
-  assert.equal(meridian[0].data.custom.trade_partner, 'Zhejiang Loomtech Co. Ltd');
-  assert.equal(meridian[0].data.custom.shipment_value, '$48,600');
-  assert.equal(meridian[0].data.custom.port, 'Ningbo');
+  // 4 shipment rows: row 0 (exporter email/website/phone) and row 2 (importer website) pass;
+  // rows 1 and 3 carry only company + address and are dropped.
+  assert.equal(volza.leads.length, 2);
+  assert.equal(volza.dropped.length, 2);
+  assert.ok(volza.dropped.every((d) => d.drop_reason === 'no_contact_channel'));
+  assert.deepEqual(volza.dropped.map((d) => d.company).sort(), ['Meridian Textiles Pvt Ltd', 'Suryodaya Garments LLP']);
+  const first = volza.leads.find((l) => l.data.custom.shipment_value === '$48,600');
+  assert.ok(first);
+  assert.equal(first.company, 'Meridian Textiles Pvt Ltd');
+  assert.equal(first.email, 'exports@loomtech.cn');
+  assert.equal(first.company_domain, 'loomtech.cn');
+  assert.equal(first.data.custom.hs_code, '5407.52');
+  assert.equal(first.data.custom.trade_partner, 'Zhejiang Loomtech Co. Ltd');
+  assert.equal(first.data.custom.port, 'Ningbo');
+  const second = volza.leads.find((l) => l.company === 'Deccan Apparel Exports');
+  assert.ok(second);
+  assert.equal(second.company_domain, 'deccanapparel.com');
+
   const db = await extractForInput('demo://dollarbusiness-trade');
-  assert.equal(db.leads.length, 2);
+  assert.equal(db.leads.length, 1);
   assert.equal(db.leads[0].company, 'Kaveri Spice Traders');
+  assert.equal(db.leads[0].email, 'farhan@kaverispice.in');
   assert.equal(db.leads[0].data.custom.trade_partner, 'Saigon Spice Export JSC');
+  assert.equal(db.dropped.length, 1);
+  assert.equal(db.dropped[0].company, 'Nordic Roasters AB');
+});
+
+test('lead gate: company + address only (no email/phone/website/social) is rejected with a clear reason', async () => {
+  const payload = JSON.stringify({
+    shipments: [
+      { importer: 'Ghost Traders Pvt Ltd', importer_address: '12 Some Road, Pune, India', hs_code: '1006.30', value_usd: '$20,000' },
+    ],
+  });
+  await assert.rejects(() => extractForInput(payload), (err) => {
+    assert.equal(err.code, 'no_contact_data');
+    assert.match(err.message, /email, phone, website or social/i);
+    assert.match(err.message, /Ghost Traders/);
+    return true;
+  });
+
+  // Same row with a website passes
+  const withSite = JSON.stringify({
+    shipments: [
+      { importer: 'Ghost Traders Pvt Ltd', importer_address: '12 Some Road, Pune, India', importer_website: 'https://ghosttraders.in', hs_code: '1006.30' },
+    ],
+  });
+  const ok = await extractForInput(withSite);
+  assert.equal(ok.leads.length, 1);
+  assert.equal(ok.leads[0].company_domain, 'ghosttraders.in');
+
+  // A bare person record with name + title but no channel is dropped
+  const personNoContact = JSON.stringify([{ name: 'Jane Doe', job_title: 'Procurement Manager', company_name: 'Acme Imports' }]);
+  await assert.rejects(() => extractForInput(personNoContact), (err) => err.code === 'no_contact_data');
+
+  // Social profile alone counts as a channel
+  const socialOnly = JSON.stringify([{ name: 'Jane Doe', company_name: 'Acme Imports', linkedin_url: 'https://www.linkedin.com/in/jane-doe-acme' }]);
+  const socialOk = await extractForInput(socialOnly);
+  assert.equal(socialOk.leads.length, 1);
+  assert.equal(socialOk.leads[0].linkedin, 'https://www.linkedin.com/in/jane-doe-acme');
 });
 
 test('LinkedIn profile HTML: JSON-LD + visible text merged into one lead', async () => {

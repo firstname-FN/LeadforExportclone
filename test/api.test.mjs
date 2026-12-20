@@ -123,12 +123,16 @@ test('jobs: multi-input extraction, polling, leads, CSV/JSON export', async () =
   const job = await req('GET', `/api/jobs/${jobId}`);
   assert.equal(job.json.completed, 4);
   assert.equal(job.json.failed, 1);
-  assert.equal(job.json.lead_count, 5 + 1 + 6 + 4);
+  // 5 Apollo + 1 LinkedIn + 6 directory + 2 Volza rows with contact details (2 contact-less rows dropped)
+  assert.equal(job.json.lead_count, 14);
+  assert.equal(job.json.dropped_count, 2);
   const failed = job.json.items.find((i) => i.status === 'failed');
   assert.match(failed.error, /login page/i);
+  const volzaItem = job.json.items.find((i) => i.kind === 'demo' && i.status === 'done' && /dropped: no email/i.test(i.error || ''));
+  assert.ok(volzaItem, 'done item notes how many rows were dropped');
 
   const leads = await req('GET', `/api/leads?job_id=${jobId}&limit=50`);
-  assert.equal(leads.json.total, 16);
+  assert.equal(leads.json.total, 14);
   const priya = leads.json.leads.find((l) => l.email === 'priya.sharma@northstarrobotics.com');
   assert.ok(priya);
   assert.equal(priya.name, 'Priya Sharma');
@@ -145,7 +149,7 @@ test('jobs: multi-input extraction, polling, leads, CSV/JSON export', async () =
   assert.match(csv.res.headers.get('content-type'), /text\/csv/);
   assert.match(csv.res.headers.get('content-disposition'), /attachment; filename="leadforge-job/);
   const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\r\n');
-  assert.equal(lines.length, 17, 'header + 16 leads');
+  assert.equal(lines.length, 15, 'header + 14 leads');
   assert.ok(lines[0].includes('email') && lines[0].includes('linkedin') && lines[0].includes('x_hs_code'));
 
   // CSV + evidence
@@ -155,7 +159,7 @@ test('jobs: multi-input extraction, polling, leads, CSV/JSON export', async () =
   // JSON export
   const json = await req('GET', `/api/export?format=json&job_id=${jobId}`, { raw: true });
   const parsed = JSON.parse(json.text);
-  assert.equal(parsed.count, 16);
+  assert.equal(parsed.count, 14);
   assert.ok(parsed.leads.every((l) => l.extracted_at && typeof l.completeness === 'number'));
 
   // bad format

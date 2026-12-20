@@ -12,7 +12,10 @@
         "quantity": "15 MT",
         "shipment_date": "2025-10-03",
         "port": "Ho Chi Minh City",
-        "address": "Kochi, Kerala, India"
+        "address": "Kochi, Kerala, India",
+        "importer_website": "https://kaverispice.in",
+        "importer_email": "farhan@kaverispice.in",
+        "importer_phone": "+91 484 223 4567"
       },
       {
         "importer_name": "Nordic Roasters AB",

@@ -14,7 +14,10 @@
       "value_usd": "$48,600",
       "port_of_loading": "Ningbo",
       "port_of_discharge": "Nhava Sheva (JNPT)",
-      "bill_of_lading": "NBOJVAA1234567"
+      "bill_of_lading": "NBOJVAA1234567",
+      "exporter_website": "https://loomtech.cn",
+      "exporter_email": "exports@loomtech.cn",
+      "exporter_phone": "+86 574 8712 3300"
     },
     {
       "shipment_date": "2025-09-12",
@@ -42,7 +45,8 @@
       "value_usd": "$29,900",
       "port_of_loading": "Kaohsiung",
       "port_of_discharge": "Mundra",
-      "bill_of_lading": "KHHMU987654"
+      "bill_of_lading": "KHHMU987654",
+      "importer_website": "https://deccanapparel.com"
     },
     {
       "shipment_date": "2025-08-22",

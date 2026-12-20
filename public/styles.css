@@ -243,3 +243,38 @@ table.data tbody tr:hover { background: #fafcff; }
   .page { padding: 1rem .9rem 2.5rem; }
   .kv { grid-template-columns: 1fr; gap: .1rem; }
 }
+
+/* ---------- EXIM Buyer Intelligence + CRM add-on ---------- */
+.exim-table td { vertical-align: top; }
+.tier { display: inline-block; min-width: 1.5rem; text-align: center; padding: .1rem .35rem; border-radius: 6px; font-weight: 800; font-size: .78rem; }
+.tier-a { background: #dcfce7; color: #166534; }
+.tier-b { background: #dbeafe; color: #1e40af; }
+.tier-c { background: #fef3c7; color: #92400e; }
+.tier-d { background: #f1f5f9; color: #475569; }
+.ch { display: inline-block; font-size: .68rem; font-weight: 700; padding: .08rem .32rem; border-radius: 5px; margin-right: .15rem; }
+.ch.ok { background: var(--ok-soft, #ecfdf5); color: #047857; border: 1px solid #a7f3d0; }
+.ch.missing { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.status-select { font-size: .78rem; padding: .18rem .3rem; border-radius: 6px; border: 1px solid var(--border-strong, #cbd5e1); background: var(--surface, #fff); width: auto; }
+.status-select.saved { outline: 2px solid #34d399; }
+.pill.ok { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.pill.warn { background: #fef9c3; color: #854d0e; border-color: #fde68a; }
+.pill.err { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.pill.repeat { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
+.score-big { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.reasons { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .86rem; color: var(--text-soft, #334155); }
+.reasons li { margin: .15rem 0; }
+.small-head { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #64748b); margin: 1rem 0 .4rem; }
+.timeline { list-style: none; margin: .8rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; font-size: .85rem; }
+.timeline li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .35rem 0; border-bottom: 1px dashed var(--border, #e2e8f0); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .3rem .6rem; }
+.check { display: flex; align-items: center; gap: .4rem; font-size: .85rem; font-weight: 500; }
+.check input { width: auto; }
+.filter-row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: .8rem; }
+.filter-row input[type=search] { flex: 1; min-width: 200px; width: auto; }
+.filter-row select { width: auto; min-width: 130px; }
+.stat-grid.compact .stat .num { font-size: 1.5rem; }
+.alert.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.alert.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.kv th { text-align: left; font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted, #64748b); font-weight: 700; }
+table.kv { display: table; width: 100%; border-collapse: collapse; }
+table.kv th, table.kv td { padding: .4rem .3rem; border-bottom: 1px dashed var(--border, #e2e8f0); vertical-align: top; font-size: .88rem; }

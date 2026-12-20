@@ -69,12 +69,156 @@ CREATE TABLE IF NOT EXISTS leads (
   warnings TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS job_dropped (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  job_item_id INTEGER,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_url TEXT,
+  platform TEXT,
+  name TEXT,
+  title TEXT,
+  company TEXT,
+  company_domain TEXT,
+  email TEXT,
+  phone TEXT,
+  location TEXT,
+  industry TEXT,
+  custom TEXT,
+  drop_reason TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_dropped_job ON job_dropped(job_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
   action TEXT NOT NULL,
   detail TEXT,
   created_at TEXT NOT NULL
+);
+-- ---------------------------------------------------------------------------
+-- EXIM Buyer Intelligence + CRM add-on tables (additive; existing tables above
+-- are untouched). One app, one database: the same SQLite file as LeadForge.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS exim_leads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  company TEXT,
+  contact_name TEXT,
+  title TEXT,
+  email TEXT,
+  phone TEXT,
+  website TEXT,
+  company_domain TEXT,
+  location TEXT,
+  country TEXT,
+  region TEXT,
+  industry TEXT,
+  products TEXT,
+  linkedin TEXT,
+  socials TEXT,
+  company_type TEXT,
+  role_id TEXT,
+  status TEXT NOT NULL DEFAULT 'new',
+  tier TEXT,
+  score INTEGER NOT NULL DEFAULT 0,
+  score_reasons TEXT,
+  flags TEXT,
+  source TEXT,
+  source_url TEXT,
+  run_id INTEGER,
+  repeat_buyer INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  last_activity_at TEXT,
+  notes TEXT,
+  trade_json TEXT,
+  data_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_leads_user ON exim_leads(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_exim_leads_domain ON exim_leads(user_id, company_domain);
+CREATE TABLE IF NOT EXISTS exim_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'discover',
+  status TEXT NOT NULL DEFAULT 'running',
+  target INTEGER NOT NULL DEFAULT 500,
+  month TEXT,
+  sources_json TEXT,
+  params_json TEXT,
+  found INTEGER NOT NULL DEFAULT 0,
+  admitted INTEGER NOT NULL DEFAULT 0,
+  rejected INTEGER NOT NULL DEFAULT 0,
+  shortfall INTEGER NOT NULL DEFAULT 0,
+  carried_forward INTEGER NOT NULL DEFAULT 0,
+  summary_json TEXT,
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_runs_user ON exim_runs(user_id, id DESC);
+CREATE TABLE IF NOT EXISTS exim_run_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES exim_runs(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_kind TEXT,
+  source_value TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  candidates INTEGER NOT NULL DEFAULT 0,
+  admitted INTEGER NOT NULL DEFAULT 0,
+  rejected INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_run_items_run ON exim_run_items(run_id);
+CREATE TABLE IF NOT EXISTS exim_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lead_id INTEGER REFERENCES exim_leads(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  channel TEXT,
+  body TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_events_lead ON exim_events(lead_id, id DESC);
+CREATE TABLE IF NOT EXISTS exim_seeds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  run_id INTEGER,
+  company TEXT NOT NULL,
+  contact_name TEXT,
+  country TEXT,
+  location TEXT,
+  product TEXT,
+  hs_code TEXT,
+  website TEXT,
+  email TEXT,
+  phone TEXT,
+  trade_json TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_seeds_user ON exim_seeds(user_id, status);
+CREATE TABLE IF NOT EXISTS exim_carryover (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  segment TEXT NOT NULL,
+  target INTEGER NOT NULL DEFAULT 0,
+  admitted INTEGER NOT NULL DEFAULT 0,
+  shortfall INTEGER NOT NULL DEFAULT 0,
+  resolved INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(user_id, month, segment)
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_job ON job_items(job_id, line_no);

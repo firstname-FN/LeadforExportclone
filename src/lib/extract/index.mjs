@@ -244,7 +244,7 @@ function crawlLinksFromDemoHtml(body, currentName, already, limit) {
  * @returns {Promise<{input:string, kind:string, platform:string, sourceUrl:string|null, leads:object[], meta:object}>}
  */
 export async function extractForInput(rawInput, options = {}) {
-  if (options.asFile) return extractFileContent(rawInput, options.fileKind || 'file');
+  if (options.asFile) return extractFileContent(rawInput, options.fileKind || 'file', options);
   const classified = classifyInput(rawInput);
   if (classified.mode === 'invalid') {
     throw new ExtractError(classified.error || 'Invalid input', { code: 'invalid_input' });
@@ -258,25 +258,25 @@ export async function extractForInput(rawInput, options = {}) {
     catch (err) { throw new ExtractError(`Pasted JSON could not be parsed: ${err.message}`, { code: 'invalid_json' }); }
     const res = extractFromJson(parsed, { sourceUrl: null, platform: 'api' });
     const merged = mergeBuilders(res.builders, { platform: 'api' });
-    return finalize(rawInput, merged, 'json', 'api', null, { shape: res.shape, records: res.recordCount, kind: 'json' });
+    return finalize(rawInput, merged, 'json', 'api', null, { shape: res.shape, records: res.recordCount, kind: 'json' }, options);
   }
   if (classified.mode === 'html') {
     const res = extractBody(classified.value, 'text/html', { sourceUrl: null, platform: 'website' });
     const merged = mergeBuilders(res.builders, { platform: 'website' });
-    return finalize(rawInput, merged, 'html', 'website', null, res.documentMeta);
+    return finalize(rawInput, merged, 'html', 'website', null, res.documentMeta, options);
   }
 
   // --- demo:// fixtures ---
   if (classified.fixture) {
-    return extractDemo(classified.fixture, rawInput, maxPages);
+    return extractDemo(classified.fixture, rawInput, maxPages, options);
   }
 
   // --- Live URL ---
-  return extractLiveUrl(classified.url, rawInput, maxPages, classified.platform);
+  return extractLiveUrl(classified.url, rawInput, maxPages, classified.platform, options);
 }
 
 /** Extract from raw uploaded/pasted file content (CSV, TSV, JSON, HTML, vCard, text). */
-function extractFileContent(content, kindHint) {
+function extractFileContent(content, kindHint, options = {}) {
   const body = String(content || '');
   const trimmed = body.trimStart();
   let kind = kindHint;
@@ -318,7 +318,7 @@ function extractFileContent(content, kindHint) {
   }
   const platform = ['json'].includes(kind) ? 'api' : ['csv', 'tsv', 'vcard', 'text'].includes(kind) ? 'text' : 'website';
   const merged = mergeBuilders(builders, { platform, sourceUrl: null });
-  return finalize(`[file: ${kind}]`, merged, kind, platform, null, documentMeta);
+  return finalize(`[file: ${kind}]`, merged, kind, platform, null, documentMeta, options);
 }
 
 const PAGE_META_ONLY_KEYS = new Set(['page_title', 'h1', 'site_name', 'og_type', 'title_name_hint', 'photo_url', 'url', 'handle', 'raw_text_length', 'error', 'message', 'status', 'code', 'detail', 'details', 'success']);
@@ -326,23 +326,51 @@ const PAGE_META_ONLY_KEYS = new Set(['page_title', 'h1', 'site_name', 'og_type',
 function isErrorEnvelopeLead(lead) {
   if (lead.name || lead.email || lead.phone || lead.title || lead.company || lead.company_domain || lead.location) return false;
   const custom = lead.data?.custom || {};
-  const keys = Object.keys(custom);
-  const onlyTradeish = keys.length === 0 || keys.every((k) => ['trade_country', 'trade_partner', 'hs_code', 'product'].includes(k));
-  if (!onlyTradeish) return false;
+  const keys = Object.keys(custom).filter((k) => !PAGE_META_ONLY_KEYS.has(k));
+  if (keys.length) return false;
   // A bare unknown/error envelope has no record identity at all
   const kinds = lead.data?.record_kinds || [];
   return kinds.length === 0 || kinds.every((k) => k === 'unknown');
 }
 
-function hasIdentity(lead) {
-  if (lead.email || lead.phone || lead.name || lead.title || lead.company || lead.company_domain || lead.location) return true;
-  if (Object.keys(lead.data?.socials || {}).length) return true;
-  const customKeys = Object.keys(lead.data?.custom || {}).filter((k) => !PAGE_META_ONLY_KEYS.has(k));
-  if (customKeys.length) return true;
+/**
+ * A lead needs an actual contact channel: email, phone, website/domain or a
+ * social profile. Company name + address alone (e.g. raw Volza/Dollar
+ * Business shipment rows) is NOT a lead — those rows are dropped and
+ * returned separately as company seeds for enrichment.
+ */
+export function hasContactChannel(lead) {
+  if (lead.email && String(lead.email).trim()) return true;
+  if (lead.phone && String(lead.phone).trim()) return true;
+  if (lead.company_domain && String(lead.company_domain).trim()) return true;
+  if (lead.data?.website && String(lead.data.website).trim()) return true;
+  if (Object.keys(lead.data?.socials || {}).length > 0) return true;
   return false;
 }
 
-async function extractDemo(fixtureName, rawInput, maxPages) {
+/** A lead needs something identifying who it is: person/company name, title or location. */
+export function hasLeadIdentity(lead) {
+  return Boolean(
+    (lead.name && String(lead.name).trim())
+    || (lead.company && String(lead.company).trim())
+    || (lead.title && String(lead.title).trim())
+    || (lead.location && String(lead.location).trim()),
+  );
+}
+
+/** Why a candidate row failed the lead gate, or null when it passes. */
+export function leadGateReason(lead) {
+  if (isErrorEnvelopeLead(lead)) return 'error_envelope';
+  if (!hasContactChannel(lead)) return 'no_contact_channel';
+  if (!hasLeadIdentity(lead)) return 'no_identity';
+  return null;
+}
+
+export function passesLeadGate(lead) {
+  return leadGateReason(lead) === null;
+}
+
+async function extractDemo(fixtureName, rawInput, maxPages, options = {}) {
   if (fixtureName === 'platform-login') {
     throw new ExtractError(
       'This fixture is a login page (like the reference portal\'s sign-in screen). LeadForge does not log in to or bypass other services\' access controls. '
@@ -402,10 +430,10 @@ async function extractDemo(fixtureName, rawInput, maxPages) {
 
   const merged = mergeBuilders(allBuilders, { sourceUrl: first.url, platform });
   const meta = { shape: pages.length > 1 ? 'crawled-fixture' : 'fixture', pages, warnings };
-  return finalize(rawInput, merged, 'demo', platform, first.url, meta);
+  return finalize(rawInput, merged, 'demo', platform, first.url, meta, options);
 }
 
-async function extractLiveUrl(url, rawInput, maxPages, detectedPlatform) {
+async function extractLiveUrl(url, rawInput, maxPages, detectedPlatform, options = {}) {
   const provider = getProvider(detectedPlatform);
   const platform = detectedPlatform || 'website';
   let response;
@@ -513,27 +541,78 @@ async function extractLiveUrl(url, rawInput, maxPages, detectedPlatform) {
     warnings,
     provider: provider?.name || null,
   };
-  return finalize(rawInput, merged, 'url', platform, response.url, meta);
+  return finalize(rawInput, merged, 'url', platform, response.url, meta, options);
 }
 
-function finalize(rawInput, builders, inputKind, platform, sourceUrl, meta) {
+function finalize(rawInput, builders, inputKind, platform, sourceUrl, meta, options = {}) {
   let ranked = builders;
   const truncated = ranked.length > MAX_LEADS_PER_INPUT;
   if (truncated) ranked = ranked.slice(0, MAX_LEADS_PER_INPUT);
 
-  const leads = ranked.map((b) => {
+  const built = ranked.map((b) => {
     if (!b.meta.sourceUrl && sourceUrl) b.meta.sourceUrl = sourceUrl;
     b.meta.platform = platform;
-    const built = b.build();
-    return built;
-  }).filter((lead) => hasIdentity(lead) && !isErrorEnvelopeLead(lead));
+    return b.build();
+  });
+
+  // --- Lead gate: require a contact channel (email / phone / website / social)
+  // plus identity (name / company / title / location). Rows without contact
+  // details are dropped — never stored as leads.
+  const leads = [];
+  const dropped = [];
+  for (const lead of built) {
+    if (isErrorEnvelopeLead(lead)) continue;
+    const reason = leadGateReason(lead);
+    if (!reason) {
+      leads.push(lead);
+    } else {
+      dropped.push({
+        source_url: lead.source_url,
+        platform: lead.platform,
+        name: lead.name,
+        title: lead.title,
+        company: lead.company,
+        company_domain: lead.company_domain,
+        email: lead.email,
+        phone: lead.phone,
+        location: lead.location,
+        industry: lead.industry,
+        custom: lead.data?.custom || {},
+        drop_reason: reason,
+      });
+    }
+  }
 
   // Sort: most complete first
   leads.sort((a, b) => (b.completeness ?? 0) - (a.completeness ?? 0));
 
   const warnings = [...new Set([...(meta?.warnings || []), ...leads.flatMap((l) => l.warnings || [])])];
   if (truncated) warnings.push(`Output truncated to ${MAX_LEADS_PER_INPUT} leads for this input.`);
+  if (dropped.length) {
+    warnings.push(`${dropped.length} record(s) dropped: no email, phone, website or social profile (not stored as leads).`);
+  }
+
+  const droppedReasons = {};
+  for (const d of dropped) droppedReasons[d.drop_reason] = (droppedReasons[d.drop_reason] || 0) + 1;
+  const resultMeta = { ...meta, warnings, leadCount: leads.length, droppedCount: dropped.length, droppedReasons };
+
   if (!leads.length) {
+    if (dropped.length && options.includeDropped) {
+      return { input: rawInput, kind: inputKind, platform, sourceUrl, leads: [], dropped, meta: resultMeta };
+    }
+    if (dropped.length) {
+      const noChannel = dropped.filter((d) => d.drop_reason === 'no_contact_channel').length;
+      const sample = dropped.map((d) => d.company || d.name || d.email || d.phone).filter(Boolean).slice(0, 5).join(', ');
+      if (noChannel) {
+        throw new ExtractError(
+          `Found ${dropped.length} record(s) but none had an email, phone, website or social profile — dropped to keep junk out of your leads.`
+          + (sample ? ` Companies seen (no contact details): ${sample}.` : '')
+          + ' Tip: upload such rows in the EXIM CRM to enrich them from their websites.',
+          { code: 'no_contact_data' },
+        );
+      }
+      throw new ExtractError('No lead data could be extracted from this input (records lacked identity or were error envelopes).', { code: 'no_data' });
+    }
     throw new ExtractError('No lead data could be extracted from this input.', { code: 'no_data' });
   }
 
@@ -543,6 +622,7 @@ function finalize(rawInput, builders, inputKind, platform, sourceUrl, meta) {
     platform,
     sourceUrl,
     leads,
-    meta: { ...meta, warnings, leadCount: leads.length },
+    dropped,
+    meta: resultMeta,
   };
 }

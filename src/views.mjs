@@ -7,6 +7,8 @@ import { PROVIDERS } from './providers/index.mjs';
 const NAV = [
   ['/dashboard', 'Dashboard'],
   ['/leads', 'Leads'],
+  ['/exim', 'EXIM CRM'],
+  ['/exim/run', 'Buyers run'],
   ['/platforms', 'Sources'],
   ['/demo', 'Demo data'],
 ];
