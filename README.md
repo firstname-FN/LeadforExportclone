@@ -351,6 +351,14 @@ evaluation, and the change list). In short:
   count on both lead tables.
 - **Client behaviour**: no blocking `alert()`; inline `role="alert"` errors,
   `aria-busy` on optimistic status changes, and `prefers-reduced-motion`.
+- **Dark theme**: all primitives are OKLCH, semantic tokens live in `:root`
+  and `:root[data-theme="dark"]` (inside `@media screen`, so print stays
+  light); `public/theme.js` follows the OS preference until you toggle.
+- **Components with contracts**: native `<dialog>` confirmation
+  (`public/confirm.js`, `LFConfirm()`), sortable table headers with
+  `aria-sort` and URL state (`?sort=&dir=`), `aria-invalid` +
+  `aria-describedby` on auth fields, paired `-fg` surface tokens and a
+  single `--radius-base` that derives the radius scale.
 
 `test/ui.test.mjs` guards these invariants (token tiers, contrast ratios, no raw
 hex outside `:root`, focus ring, skip link, filter chips, scoped headers).
@@ -359,7 +367,7 @@ hex outside `:root`, focus ring, skip link, filter chips, scoped headers).
 
 ```
 src/            server, views, views for EXIM, routes, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo)
-public/         styles.css (design tokens + components), app.js, exim.js (vanilla client)
+public/         styles.css (design tokens + light/dark components), app.js, exim.js, theme.js, confirm.js (vanilla client)
 fixtures/       26 offline demo payloads across all provider shapes + EXIM fixtures
 test/           node:test suites — extract, export, api, exim, ui (boots real server, temp SQLite)
 scripts/seed.mjs  demo account + sample extraction + EXIM demo buyers

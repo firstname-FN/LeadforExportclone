@@ -33,6 +33,23 @@ export function filterChip(label, href) {
   return `<a class="filter-chip" href="${e(href)}" title="Remove ${e(label)} filter">${e(label)} <span class="x" aria-hidden="true">×</span><span class="sr-only"> (remove filter)</span></a>`;
 }
 
+export function themeToggle() {
+  return `<button type="button" class="btn ghost small theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark theme" title="Switch theme"><span class="ico" aria-hidden="true">☾</span><span class="sr-only">Toggle dark theme</span></button>`;
+}
+
+// Sortable column header: link keeps current filters, aria-sort reflects server state.
+export function sortLink({ basePath, params = {}, key, label, sort = '', dir = 'asc' }) {
+  const active = sort === key;
+  const nextDir = active && dir === 'asc' ? 'desc' : 'asc';
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, v);
+  p.set('sort', key);
+  p.set('dir', nextDir);
+  const ariaSort = active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none';
+  const indicator = active ? (dir === 'asc' ? '↑' : '↓') : '';
+  return `<th scope="col" aria-sort="${ariaSort}"><a class="sort-link" href="${e(basePath)}?${e(p.toString())}" title="Sort by ${e(label)}${active ? ` (currently ${ariaSort}; click for ${nextDir === 'asc' ? 'ascending' : 'descending'})` : ''}">${e(label)}${indicator ? ` <span class="sort-ind" aria-hidden="true">${indicator}</span>` : ''}</a></th>`;
+}
+
 export function layout({ title, user, body, active = '', scripts = [] }) {
   // Longest NAV prefix wins, so sub-pages (/exim/leads, /exim/runs/4) keep
   // their section highlighted and still expose aria-current="page".
@@ -46,11 +63,13 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
     </nav>
     <div class="usermenu">
       <span class="who">${e(user.name)}</span>
+      ${themeToggle()}
       <form method="post" action="/logout" class="inline"><button class="btn ghost small" type="submit">Sign out</button></form>
     </div>` : `
     <div class="usermenu">
       <a class="btn ghost small" href="/login">Sign in</a>
       <a class="btn primary small" href="/register">Create account</a>
+      ${themeToggle()}
     </div>`;
 
   return `<!doctype html>
@@ -59,6 +78,7 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${e(title)} · LeadForge</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22V10h9v3h-6v6h5v3H9zm11 0V10h3v9h4v3h-7z' fill='white'/%3E%3C/svg%3E">
 </head>
@@ -144,6 +164,21 @@ export function landingPage(user) {
 
 export function authPage({ mode, error = '', next = '', embedded = '' }) {
   const isLogin = mode === 'login';
+  // Map the server's error message to the field it belongs to, so the control
+  // gets aria-invalid + aria-describedby (WCAG 3.3.1) instead of a bare banner.
+  const fieldForError = (msg) => {
+    if (!msg) return '';
+    const m = msg.toLowerCase();
+    if (m.includes('do not match') || m.includes('confirm')) return 'confirm';
+    if (m.includes('password')) return 'password';
+    if (m.includes('email')) return 'email';
+    if (m.includes('name')) return 'name';
+    return '';
+  };
+  const errorField = fieldForError(error);
+  const errAttr = (field) => errorField === field
+    ? ` aria-invalid="true" aria-describedby="auth-error"`
+    : '';
   const body = `
     <div class="auth-card">
       <div class="auth-head">
@@ -151,17 +186,23 @@ export function authPage({ mode, error = '', next = '', embedded = '' }) {
         <h1>${isLogin ? 'Welcome back' : 'Create your account'}</h1>
         <p class="muted">${isLogin ? 'Sign in to continue to LeadForge.' : 'Free forever. No payment details requested — ever.'}</p>
       </div>
-      ${error ? `<div class="alert error" role="alert">${e(error)}</div>` : ''}
-      <form method="post" action="${isLogin ? '/login' : '/register'}" class="stack" autocomplete="on">
+      ${error ? `<div class="alert error" id="auth-error" role="alert" tabindex="-1"><strong>${isLogin ? 'Could not sign you in.' : 'Could not create the account.'}</strong> ${e(error)}${errorField ? ` <a class="link" href="#${errorField}">Go to the ${errorField} field ↓</a>` : ''}</div>` : ''}
+      <form method="post" action="${isLogin ? '/login' : '/register'}" class="stack" autocomplete="on" novalidate>
         ${next ? `<input type="hidden" name="next" value="${e(next)}">` : ''}
         ${embedded ? `<input type="hidden" name="embedded" value="${e(embedded)}">` : ''}
         ${isLogin ? '' : `
-        <label>Full name<input name="name" type="text" required maxlength="120" autocomplete="name" placeholder="Priya Sharma"></label>
-        <label>Company name<input name="company" type="text" maxlength="120" autocomplete="organization" placeholder="Northstar Robotics (optional)"></label>`}
-        <label>Email address<input name="email" type="email" required autocomplete="email" placeholder="you@company.com"></label>
-        ${isLogin ? '' : `<label>Phone number<input name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+91 98220 44112 (optional)"></label>`}
-        <label>Password<input name="password" type="password" required minlength="${isLogin ? '1' : '8'}" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="${isLogin ? 'Your password' : 'At least 8 characters'}"></label>
-        ${isLogin ? '' : `<label>Confirm password<input name="confirm" type="password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password"></label>`}
+        <label for="name">Full name<span class="hint">As it should appear on exports</span>
+          <input id="name" name="name" type="text" required maxlength="120" autocomplete="name" placeholder="Priya Sharma"${errAttr('name')}></label>
+        <label for="company">Company name <span class="hint">Optional</span>
+          <input id="company" name="company" type="text" maxlength="120" autocomplete="organization" placeholder="Northstar Robotics"></label>`}
+        <label for="email">Email address
+          <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com"${errAttr('email')}></label>
+        ${isLogin ? '' : `<label for="phone">Phone number <span class="hint">Optional</span>
+          <input id="phone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+91 98220 44112"></label>`}
+        <label for="password">Password${isLogin ? '' : '<span class="hint">At least 8 characters</span>'}
+          <input id="password" name="password" type="password" required minlength="${isLogin ? '1' : '8'}" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="${isLogin ? 'Your password' : 'At least 8 characters'}"${errAttr('password')}></label>
+        ${isLogin ? '' : `<label for="confirm">Confirm password
+          <input id="confirm" name="confirm" type="password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password"${errAttr('confirm')}></label>`}
         <button class="btn primary block" type="submit">${isLogin ? 'Sign in' : 'Create free account'}</button>
       </form>
       <p class="auth-alt">
@@ -271,7 +312,7 @@ demo://directory-listing
     </section>
   `;
   void platforms;
-  return layout({ title: 'Dashboard', user, body, active: '/dashboard', scripts: ['/app.js'] });
+  return layout({ title: 'Dashboard', user, body, active: '/dashboard', scripts: ['/confirm.js', '/app.js'] });
 }
 
 export function jobPage({ user, job }) {
@@ -339,10 +380,14 @@ export function jobPage({ user, job }) {
 }
 
 export function leadsPage({ user, leads, total, filters, jobId }) {
+  const sort = filters.sort || '';
+  const dir = filters.dir === 'desc' ? 'desc' : 'asc';
+  const sortBase = { q: filters.q, platform: filters.platform, job_id: jobId };
   const chips = [];
   if (filters.q) chips.push(filterChip(`Search: “${filters.q}”`, `/leads?${new URLSearchParams({ ...(filters.platform ? { platform: filters.platform } : {}), ...(jobId ? { job_id: jobId } : {}) })}`));
   if (jobId) chips.push(filterChip(`Job #${jobId}`, `/leads?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), ...(filters.platform ? { platform: filters.platform } : {}) })}`));
   if (filters.platform) chips.push(filterChip(`Source: ${PROVIDERS[filters.platform]?.name || filters.platform}`, `/leads?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), ...(jobId ? { job_id: jobId } : {}) })}`));
+  if (sort) chips.push(filterChip(`Sorted by ${sort} (${dir === 'desc' ? 'desc' : 'asc'})`, `/leads?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), ...(filters.platform ? { platform: filters.platform } : {}), ...(jobId ? { job_id: jobId } : {}) })}`));
   const activeChips = chips.join('');
   const filtered = Boolean(filters.q || filters.platform || jobId);
   const body = `
@@ -379,7 +424,14 @@ export function leadsPage({ user, leads, total, filters, jobId }) {
           <thead>
             <tr>
               <th scope="col"><input type="checkbox" id="select-all" aria-label="Select all leads on this page"></th>
-              <th scope="col">Name</th><th scope="col">Title</th><th scope="col">Company</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">LinkedIn</th><th scope="col">Location</th><th scope="col">Source</th><th scope="col"><span class="sr-only">Actions</span></th>
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'name', label: 'Name', sort, dir })}
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'title', label: 'Title', sort, dir })}
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'company', label: 'Company', sort, dir })}
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'email', label: 'Email', sort, dir })}
+              <th scope="col">Phone</th><th scope="col">LinkedIn</th>
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'location', label: 'Location', sort, dir })}
+              ${sortLink({ basePath: '/leads', params: sortBase, key: 'platform', label: 'Source', sort, dir })}
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -405,7 +457,7 @@ export function leadsPage({ user, leads, total, filters, jobId }) {
         : emptyState({ icon: '↗', title: 'No leads stored yet', body: 'Run an extraction from the dashboard and extracted contacts will show up here.', action: '<a class="btn primary small" href="/dashboard">Go to dashboard</a>' })}
     </section>
   `;
-  return layout({ title: 'Leads', user, body, active: '/leads', scripts: ['/app.js'] });
+  return layout({ title: 'Leads', user, body, active: '/leads', scripts: ['/confirm.js', '/app.js'] });
 }
 
 export function leadPage({ user, lead }) {
@@ -511,7 +563,7 @@ export function leadPage({ user, lead }) {
       </div>` : emptyState({ icon: '∅', title: 'No evidence records for this lead', body: 'Evidence is captured when a field is found in HTML, JSON or text; this lead was probably created from a plain CSV row.' })}
     </section>
   `;
-  return layout({ title: lead.name || `Lead #${lead.id}`, user, body, active: '/leads', scripts: ['/app.js'] });
+  return layout({ title: lead.name || `Lead #${lead.id}`, user, body, active: '/leads', scripts: ['/confirm.js', '/app.js'] });
 }
 
 export function platformsPage({ user, providers }) {

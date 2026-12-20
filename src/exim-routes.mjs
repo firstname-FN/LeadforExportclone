@@ -106,6 +106,7 @@ export function registerEximRoutes(router, { sendPage, startRunInBackground }) {
       q: query.get('q') || '', tier: query.get('tier') || '', region: query.get('region') || '',
       industry: query.get('industry') || '', status: query.get('status') || '', repeat: query.get('repeat') || '',
       sort: query.get('sort') || 'score',
+      dir: query.get('dir') === 'asc' ? 'asc' : (query.get('dir') === 'desc' ? 'desc' : ''),
     };
     const { leads, total } = listEximLeads(user.id, { ...filters, limit: 300 });
     const stats = eximStats(user.id);

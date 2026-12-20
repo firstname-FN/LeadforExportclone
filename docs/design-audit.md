@@ -170,3 +170,28 @@ Verification for this pass: contrast script re-run must pass **27/27**; styleshe
 
 **Left for a later pass (deliberately out of scope, recorded so it isn't lost):**
 dark-theme values for the new token layer, a modal/undo replacing native `confirm()`, per-field inline validation on the auth/import forms, and column-priority hiding for tables on narrow screens.
+
+---
+
+## 6. Parity pass after the shadcn/ui comparison (COMPLETE)
+
+The comparison in [`design-system-comparison.md`](./design-system-comparison.md) named five gaps worth closing without adopting React. All five are implemented, inside the existing layout, with tests:
+
+| # | Change | What it does | Files |
+|---|---|---|---|
+| 1 | **OKLCH tokens + dark theme** | `:root` primitives converted from hex to `oklch()`; `:root[data-theme="dark"]` (inside `@media screen` so print stays light) overrides the semantic layer only; all 33 light + 34 dark colour pairings pass WCAG AA (text 4.5:1, borders/focus 3:1). `theme.js` (external file, CSP-safe) resolves stored choice → OS `prefers-color-scheme` → light, follows OS changes until the user chooses, and sets `aria-pressed` on the toggle. Toggle button is in the top bar for signed-in and signed-out states. | `public/styles.css` (§1, §1b), `public/theme.js`, `src/views.mjs` (`themeToggle()`) |
+| 2 | **Paired `-fg` tokens** | `--primary-fg`, `--ok-fg`, `--warn-fg`, `--bad-fg`, `--violet-fg`, `--info-soft/-fg/-border`, `--primary-soft-hover`, `--neutral-fg`, `--mark`, `--dialog-backdrop`; component rules no longer reach into palette ramps, so every surface flips correctly in dark. | `public/styles.css` |
+| 3 | **Derived radius** | `--radius-base: 10px`; `--radius-sm: calc(base * .6)`, `--radius-lg: calc(base * 1.4)` (shadcn convention: md = base). | `public/styles.css` |
+| 4 | **Form field semantics** | Auth page: `novalidate` + labelled inputs (`for`/`id`), `aria-invalid` + `aria-describedby="auth-error"` on the offending field (message → field mapping), error banner has a plain-language lead-in and a "Go to the field ↓" link. | `src/views.mjs` (`authPage`) |
+| 5 | **Native `<dialog>` confirm** | `public/confirm.js` exposes `LFConfirm({title, body, confirmLabel})` → Promise, built on `showModal()`, `aria-labelledby`/`aria-describedby`, Esc = cancel, safe action (Cancel) focused by default, backdrop styled with a token. Replaces all four `window.confirm()` calls in `app.js` / `exim.js`; pages load `/confirm.js` before their client script. | `public/confirm.js`, `public/app.js`, `public/exim.js`, `src/views.mjs`, `src/exim-views.mjs` |
+| 6 | **Sortable headers with `aria-sort`** | Both lead tables render sortable `<th scope="col" aria-sort="ascending|descending|none">` whose link keeps the current filters. `/leads` gains a whitelisted `sort` key map in `jobs.mjs` (`name, title, company, email, location, platform, created_at`); `/exim/leads` extends `listEximLeads` with `company, score, country, industry, status, last_seen_at, created_at` + `dir`. Unknown keys fall back to `id DESC` (never interpolated). Active sort is a removable chip. | `src/lib/jobs.mjs`, `src/lib/exim/crm.mjs`, `src/server.mjs`, `src/exim-routes.mjs`, `src/views.mjs` (`sortLink`), `src/exim-views.mjs`, `public/styles.css` |
+
+**Heuristic/QA notes**
+- Heuristic 3 (user control & freedom) is now stronger: delete confirmation is a real dialog with a named consequence and Cancel focused first.
+- Heuristic 5/9 (error prevention/recovery): the password field is marked invalid and the error links straight to it.
+- Heuristic 1/6: the sort direction is visible in the header (`aria-sort` + ↑/↓) and in a removable chip.
+- Print output is unaffected by dark mode (the dark block is screen-only and `@media print` resets to the light palette).
+
+**Verification:** `node --disable-warning=ExperimentalWarning --test test/*.test.mjs` → **79/79** (75 + 4 new: dark theme toggle, dialog confirm, auth field errors, sorting). `test/ui.test.mjs` now parses OKLCH and re-runs the full contrast matrix for light **and** dark. Live smoke on the demo DB: theme toggle on every authed page, `/theme.js` and `/confirm.js` served, `aria-sort="descending"` on `/leads?sort=company&dir=desc` with a removable "Sorted by company (desc)" chip, `aria-sort="ascending"` on `/exim/leads?sort=score&dir=asc`, bad login marks `#password` invalid with `aria-describedby="auth-error"`, bogus sort keys ignored.
+
+**Still deferred (unchanged):** mobile column-priority hiding (tables scroll horizontally at <640px, headers un-stick), and mapping import-form/run-form server errors to individual fields (auth is done).

@@ -101,7 +101,7 @@
   $$('[data-exim-delete]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-exim-delete');
-      if (!confirm('Delete this buyer and its activity history? This cannot be undone.')) return;
+      if (!(await window.LFConfirm({ title: 'Delete this buyer?', body: 'The buyer record and its full activity history will be removed. This cannot be undone.', confirmLabel: 'Delete buyer' }))) return;
       btn.disabled = true;
       try {
         await api(`/api/exim/leads/${id}`, { method: 'DELETE' });

@@ -243,7 +243,18 @@ export function deleteJob(userId, jobId) {
   return true;
 }
 
-export function listLeads(userId, { jobId, search, platform, limit = 500, offset = 0 } = {}) {
+// Whitelisted sort keys for the LeadForge leads table (never interpolate user input).
+const LEAD_SORTS = {
+  name: 'LOWER(name)',
+  title: 'LOWER(title)',
+  company: 'LOWER(company)',
+  email: 'LOWER(email)',
+  location: 'LOWER(location)',
+  platform: 'LOWER(platform)',
+  created_at: 'created_at',
+};
+
+export function listLeads(userId, { jobId, search, platform, limit = 500, offset = 0, sort = '', dir = 'asc' } = {}) {
   const db = getDb();
   const where = ['user_id = ?'];
   const params = [userId];
@@ -254,7 +265,9 @@ export function listLeads(userId, { jobId, search, platform, limit = 500, offset
     const like = `%${search}%`;
     params.push(like, like, like, like, like, like);
   }
-  const sql = `SELECT * FROM leads WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ? OFFSET ?`;
+  const col = LEAD_SORTS[sort];
+  const order = col ? `${col} ${dir === 'desc' ? 'DESC' : 'ASC'}, id DESC` : 'id DESC';
+  const sql = `SELECT * FROM leads WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`;
   return db.prepare(sql).all(...params, Math.min(limit, 5000), offset);
 }
 

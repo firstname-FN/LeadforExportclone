@@ -239,7 +239,7 @@
           <tbody>${rows}</tbody></table></div>`;
         $$('[data-delete-job]', jobsTable).forEach((btn) => {
           btn.addEventListener('click', async () => {
-            if (!confirm('Delete this job and its leads?')) return;
+            if (!(await window.LFConfirm({ title: 'Delete this job and its leads?', body: 'The extraction job and every lead it produced will be removed. This cannot be undone.', confirmLabel: 'Delete job' }))) return;
             await api(`/api/jobs/${btn.getAttribute('data-delete-job')}`, { method: 'DELETE' });
             loadJobs();
           });
@@ -263,7 +263,7 @@
   }
   $$('[data-delete-lead]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Delete this lead?')) return;
+      if (!(await window.LFConfirm({ title: 'Delete this lead?', body: 'The lead and its evidence trail will be removed permanently.', confirmLabel: 'Delete lead' }))) return;
       btn.disabled = true;
       try {
         const id = btn.getAttribute('data-delete-lead');
@@ -286,7 +286,7 @@
     deleteSelected.addEventListener('click', async () => {
       const ids = $$('.row-check:checked').map((cb) => cb.value);
       if (!ids.length) { setStatus('Select at least one lead first.', 'error'); return; }
-      if (!confirm(`Delete ${ids.length} selected lead${ids.length === 1 ? '' : 's'}?`)) return;
+      if (!(await window.LFConfirm({ title: `Delete ${ids.length} selected lead${ids.length === 1 ? '' : 's'}?`, body: 'Selected leads and their evidence will be removed permanently. This cannot be undone.', confirmLabel: `Delete ${ids.length} lead${ids.length === 1 ? '' : 's'}` }))) return;
       deleteSelected.disabled = true;
       try {
         await api('/api/leads/delete', { method: 'POST', body: JSON.stringify({ ids: ids.map(Number) }) });

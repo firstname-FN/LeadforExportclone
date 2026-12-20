@@ -233,9 +233,13 @@ export function listEximLeads(userId, filters = {}) {
   if (industry) { where.push("(industry LIKE ? OR products LIKE ?)"); params.push(`%${industry}%`, `%${industry}%`); }
   if (repeat === '1' || repeat === true) where.push('repeat_buyer = 1');
   if (minScore !== undefined && minScore !== null && minScore !== '') { where.push('score >= ?'); params.push(Number(minScore)); }
+  // Sort: named presets (score | recent | company) or a column with dir (company|score|country|industry|status).
+  const dir = filters.dir === 'asc' ? 'ASC' : 'DESC';
+  const columns = { company: 'company COLLATE NOCASE', score: 'score', country: 'country COLLATE NOCASE', industry: 'industry COLLATE NOCASE', status: 'status COLLATE NOCASE', last_seen_at: 'last_seen_at', created_at: 'created_at' };
   const order = sort === 'recent' ? 'last_seen_at DESC, id DESC'
     : sort === 'score' ? 'score DESC, id DESC'
-    : sort === 'company' ? 'company COLLATE NOCASE ASC'
+    : sort === 'company' ? (filters.dir === 'desc' ? 'company COLLATE NOCASE DESC, id DESC' : 'company COLLATE NOCASE ASC, id DESC')
+    : columns[sort] ? `${columns[sort]} ${dir}, id DESC`
     : 'id DESC';
   const rows = db.prepare(`SELECT * FROM exim_leads WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`)
     .all(...params, Math.min(Number(limit) || 200, 5000), Math.max(Number(offset) || 0, 0));

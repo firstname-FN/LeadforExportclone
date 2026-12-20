@@ -156,9 +156,9 @@ router.get('/jobs/:id', (req, res, { params }) => {
 router.get('/leads', (req, res, { query }) => {
   const user = requirePageUser(req, res);
   if (!user) return;
-  const filters = { q: query.get('q') || '', platform: query.get('platform') || '' };
+  const filters = { q: query.get('q') || '', platform: query.get('platform') || '', sort: query.get('sort') || '', dir: query.get('dir') === 'desc' ? 'desc' : 'asc' };
   const jobId = query.get('job_id') ? Number(query.get('job_id')) : null;
-  const leads = listLeads(user.id, { jobId, search: filters.q, platform: filters.platform, limit: 500 });
+  const leads = listLeads(user.id, { jobId, search: filters.q, platform: filters.platform, limit: 500, sort: filters.sort, dir: filters.dir });
   const total = countLeads(user.id, { jobId, search: filters.q, platform: filters.platform });
   sendPage(res, 200, views.leadsPage({ user, leads, total, filters, jobId }));
 });

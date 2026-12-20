@@ -2,7 +2,7 @@
 // Plain template strings, escaped, no framework, no external scripts (CSP-safe).
 
 import { escapeHtml as e, safeHref } from './lib/security.mjs';
-import { layout, breadcrumb, emptyState, filterChip } from './views.mjs';
+import { layout, breadcrumb, emptyState, filterChip, sortLink } from './views.mjs';
 import { INDUSTRIES, REGIONS, CRM_STATUSES, KPI_BENCHMARKS, TARGET_ROLES } from './lib/exim/taxonomy.mjs';
 import { EXIM_COLUMNS } from './lib/exim/crm.mjs';
 
@@ -56,9 +56,10 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
   if (filters.status) chips.push(filterChip(`Status: ${filters.status}`, qs({ status: '' })));
   if (filters.repeat === '1') chips.push(filterChip('Repeat buyers only', qs({ repeat: '' })));
   if (filters.min_score) chips.push(filterChip(`Score ≥ ${filters.min_score}`, qs({ min_score: '' })));
-  if (filters.sort && filters.sort !== 'score') chips.push(filterChip(`Sort: ${filters.sort}`, qs({ sort: '' })));
+  if (filters.sort && (filters.sort !== 'score' || filters.dir)) chips.push(filterChip(`Sorted by ${filters.sort}${filters.dir ? ` (${filters.dir})` : ''}`, qs({ sort: '', dir: '' })));
+  const sortBase = { q: filters.q, tier: filters.tier, region: filters.region, industry: filters.industry, status: filters.status, repeat: filters.repeat };
   const activeChips = chips.join('');
-  const filtered = Boolean(filters.q || filters.tier || filters.region || filters.industry || filters.status || filters.repeat === '1' || filters.min_score);
+  const filtered = Boolean(filters.q || filters.tier || filters.region || filters.industry || filters.status || filters.repeat === '1' || filters.min_score || filters.sort !== 'score');
 
   const rows = leads.map((l) => `
     <tr>
@@ -120,7 +121,16 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
       ${leads.length ? `
       <div class="table-wrap">
         <table class="data compact exim-table">
-          <thead><tr><th scope="col">Company / contact</th><th scope="col">Email · phone</th><th scope="col">Location</th><th scope="col">Commodity</th><th scope="col">Channels</th><th scope="col">Score</th><th scope="col">Status</th><th scope="col">Flags</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <thead><tr>
+            ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'company', label: 'Company / contact', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
+            <th scope="col">Email · phone</th>
+            ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'country', label: 'Location', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
+            ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'industry', label: 'Commodity', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
+            <th scope="col">Channels</th>
+            ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'score', label: 'Score', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
+            ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'status', label: 'Status', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
+            <th scope="col">Flags</th><th scope="col"><span class="sr-only">Actions</span></th>
+          </tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>` : filtered
@@ -128,7 +138,7 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
         : emptyState({ icon: '↗', title: 'No buyers in the CRM yet', body: 'Start a manual discovery run or import a portal export you already own. Buyers with an email or phone are admitted to the CRM.', action: '<a class="btn primary small" href="/exim/run">New manual run</a><a class="btn ghost small" href="/exim/import">Import export</a>' })}
     </section>
   `;
-  return layout({ title: 'EXIM CRM — Buyers', user, body, active: '/exim/leads', scripts: ['/exim.js'] });
+  return layout({ title: 'EXIM CRM — Buyers', user, body, active: '/exim/leads', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 // ---------- Buyer detail page ----------
@@ -210,7 +220,7 @@ export function eximLeadPage({ user, lead }) {
       </section>
     </div>
   `;
-  return layout({ title: `EXIM buyer — ${lead.company || lead.contact_name || lead.id}`, user, body, active: '/exim/leads', scripts: ['/exim.js'] });
+  return layout({ title: `EXIM buyer — ${lead.company || lead.contact_name || lead.id}`, user, body, active: '/exim/leads', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 // ---------- New manual run page ----------
@@ -278,7 +288,7 @@ sample: offline demo discovery"></textarea>
       </ol>
     </section>
   `;
-  return layout({ title: 'EXIM — New manual run', user, body, active: '/exim/run', scripts: ['/exim.js'] });
+  return layout({ title: 'EXIM — New manual run', user, body, active: '/exim/run', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 // ---------- Runs history ----------
@@ -315,7 +325,7 @@ export function eximRunsPage({ user, runs }) {
       </div>` : emptyState({ icon: '↗', title: 'No runs yet', body: 'Run discovery once and its source report will be listed here with candidates, admissions, rejections and shortfall.', action: '<a class="btn primary small" href="/exim/run">New manual run</a>' })}
     </section>
   `;
-  return layout({ title: 'EXIM — Runs', user, body, active: '/exim/runs', scripts: ['/exim.js'] });
+  return layout({ title: 'EXIM — Runs', user, body, active: '/exim/runs', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 export function eximRunDetailPage({ user, run }) {
@@ -438,7 +448,7 @@ Nordic Roasters AB,,,info@nordicroasters.se,+46 8 123 4567,nordicroasters.se,Swe
       <p class="tiny muted">Column names are matched fuzzily: e.g. “Importer Name”, “Company”, “Buyer” → company; “Contact Person”, “Full Name” → contact; “Designation”, “Job Title” → title; “Mobile”, “WhatsApp”, “Tel” → phone; “HS Code”, “HSN” → hs_code; “Shipment Value”, “Value USD” → shipment_value; “Container”, “Qty” → container.</p>
     </section>
   `;
-  return layout({ title: 'EXIM — Import', user, body, active: '/exim/import', scripts: ['/exim.js'] });
+  return layout({ title: 'EXIM — Import', user, body, active: '/exim/import', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 // ---------- EXIM dashboard / KPI ----------
@@ -502,7 +512,7 @@ export function eximDashboardPage({ user, stats }) {
       ${(stats.runs || []).length ? `<div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Admitted</th><th scope="col">Shortfall</th></tr></thead><tbody>${stats.runs.map((r) => `<tr><td><a class="link" href="/exim/runs/${r.id}">#${r.id}</a></td><td>${e(r.name)}</td><td><span class="pill">${e(r.status)}</span></td><td>${money(r.admitted)}</td><td>${money(r.shortfall)}</td></tr>`).join('')}</tbody></table></div>` : emptyState({ icon: '↗', title: 'No runs yet', body: 'Runs are manual and on-demand. Start one to search free public sources for buyers in your target commodities and regions.', action: '<a class="btn primary small" href="/exim/run">Start a manual run</a>' })}
     </section>
   `;
-  return layout({ title: 'EXIM — Buyer intelligence', user, body, active: '/exim', scripts: ['/exim.js'] });
+  return layout({ title: 'EXIM — Buyer intelligence', user, body, active: '/exim', scripts: ['/confirm.js', '/exim.js'] });
 }
 
 // ---------- Sources & help ----------

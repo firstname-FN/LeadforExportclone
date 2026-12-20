@@ -70,11 +70,19 @@ after(async () => {
 // Tokens & contrast
 // ---------------------------------------------------------------------------
 
-function tokens() {
-  const block = css.slice(css.indexOf(':root'), css.indexOf('}', css.indexOf(':root')));
+function tokens(selector = ':root') {
+  // Selector block: from `selector {` to the first `}` that closes it. For the
+  // dark theme the selector is :root[data-theme="dark"] nested in @media screen.
+  const start = css.indexOf(`${selector} {`);
+  if (start === -1) return {};
+  const block = css.slice(start, css.indexOf('}', start));
   const map = {};
   for (const m of block.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)) map[m[1]] = m[2].trim();
   return map;
+}
+
+function darkTokens() {
+  return tokens(':root[data-theme="dark"]');
 }
 
 function resolve(map, name, depth = 0) {
@@ -84,11 +92,30 @@ function resolve(map, name, depth = 0) {
   return ref ? resolve(map, ref[1], depth + 1) : v;
 }
 
-function luminance(hex) {
-  const c = hex.replace('#', '');
-  const full = c.length === 3 ? c.split('').map((x) => x + x).join('') : c;
-  const rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
-    .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+function toLinear(color) {
+  if (color.startsWith('#')) {
+    const c = color.replace('#', '');
+    const full = c.length === 3 ? c.split('').map((x) => x + x).join('') : c;
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
+      .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  }
+  const m = color.match(/oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+  if (!m) throw new Error(`unsupported colour: ${color}`);
+  const [L, C, H] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const h = (H * Math.PI) / 180;
+  const a = C * Math.cos(h), b = C * Math.sin(h);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const [l, m2, s2] = [l_ ** 3, m_ ** 3, s_ ** 3];
+  return [
+    4.0767416621 * l - 3.3077115913 * m2 + 0.2309699292 * s2,
+    -1.2684380046 * l + 2.6097574011 * m2 - 0.3413193965 * s2,
+    -0.0041960863 * l - 0.7034186147 * m2 + 1.7076147010 * s2,
+  ].map((v) => Math.min(1, Math.max(0, v)));
+}
+function luminance(color) {
+  const rgb = toLinear(color);
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 function contrast(a, b) {
@@ -98,12 +125,16 @@ function contrast(a, b) {
 
 test('design tokens: three tiers exist (primitives, semantic roles, scales)', () => {
   const t = tokens();
-  assert.ok(t['slate-900'] && t['blue-600'], 'primitive palette defined');
-  assert.equal(resolve(t, 'bg'), '#f5f7fb', 'semantic bg resolves through a primitive');
-  assert.equal(resolve(t, 'primary'), '#2563eb', 'semantic primary resolves through a primitive');
-  for (const key of ['space-1', 'space-4', 'text-xs', 'text-2xl', 'radius-sm', 'radius-pill', 'shadow', 'dur-fast', 'ease', 'focus-ring']) {
-    assert.ok(t[key], `scale token --${key} exists`);
+  assert.match(t['slate-900'], /^oklch\(/, 'primitive palette is OKLCH');
+  assert.match(t['blue-600'], /^oklch\(/, 'brand primitive is OKLCH');
+  assert.equal(resolve(t, 'bg'), t['page-bg'], 'semantic bg resolves through a primitive');
+  assert.equal(resolve(t, 'primary'), t['blue-600'], 'semantic primary resolves through a primitive');
+  for (const key of ['space-1', 'space-4', 'text-xs', 'text-2xl', 'radius-sm', 'radius-pill', 'shadow', 'dur-fast', 'ease', 'focus-ring', 'primary-fg', 'ok-fg', 'warn-fg', 'bad-fg']) {
+    assert.ok(t[key], `token --${key} exists`);
   }
+  assert.equal(t['radius-base'], '10px', 'radius scale derives from one base');
+  assert.match(t['radius-sm'], /calc\(var\(--radius-base\)/, 'radius-sm derived');
+  assert.match(t['radius-lg'], /calc\(var\(--radius-base\)/, 'radius-lg derived');
 });
 
 test('design tokens: text and UI pairings meet WCAG 2.2 AA contrast', () => {
@@ -113,16 +144,34 @@ test('design tokens: text and UI pairings meet WCAG 2.2 AA contrast', () => {
     ['text', 'bg'], ['text', 'surface'], ['text', 'surface-2'],
     ['text-soft', 'surface'], ['muted', 'bg'], ['muted', 'surface'], ['muted', 'surface-2'],
     ['primary', 'surface'], ['primary', 'bg'], ['primary-dark', 'primary-soft'],
-    ['ok', 'ok-soft'], ['warn', 'warn-soft'], ['bad', 'bad-soft'],
+    ['primary-fg', 'primary'],
+    ['ok', 'ok-soft'], ['ok-fg', 'ok-soft'], ['warn', 'warn-soft'], ['warn-fg', 'warn-soft'], ['bad', 'bad-soft'], ['bad-fg', 'bad-soft'],
+    ['violet-fg', 'violet-soft'],
   ];
   for (const [fg, bg] of textPairs) {
     const ratio = contrast(hex(fg), hex(bg));
-    assert.ok(ratio >= 4.5, `${fg} on ${bg} = ${ratio.toFixed(2)} (needs 4.5)`);
+    assert.ok(ratio >= 4.5, `light: ${fg} on ${bg} = ${ratio.toFixed(2)} (needs 4.5)`);
   }
   // Non-text contrast (WCAG 1.4.11): input boundary + focus ring need 3:1.
   assert.ok(contrast(hex('border-input'), hex('surface')) >= 3, 'input border ≥3:1 on surface');
   assert.ok(contrast(hex('focus-ring'), hex('surface')) >= 3, 'focus ring ≥3:1 on surface');
   assert.ok(contrast(hex('focus-ring'), hex('bg')) >= 3, 'focus ring ≥3:1 on page bg');
+
+  // Dark theme must clear the same bars (it is a token override, not a separate palette).
+  const d = darkTokens();
+  const darkPairs = [
+    ['text', 'bg'], ['text', 'surface'], ['text', 'surface-2'], ['text-soft', 'surface'],
+    ['muted', 'bg'], ['muted', 'surface'], ['muted', 'surface-2'],
+    ['primary', 'surface'], ['primary', 'bg'], ['primary-fg', 'primary'], ['primary-dark', 'primary-soft'],
+    ['ok', 'ok-soft'], ['ok-fg', 'ok-soft'], ['warn', 'warn-soft'], ['warn-fg', 'warn-soft'], ['bad', 'bad-soft'], ['bad-fg', 'bad-soft'], ['violet-fg', 'violet-soft'],
+  ];
+  for (const [fg, bg] of darkPairs) {
+    const ratio = contrast(d[fg], d[bg]);
+    assert.ok(ratio >= 4.5, `dark: ${fg} on ${bg} = ${ratio.toFixed(2)} (needs 4.5)`);
+  }
+  assert.ok(contrast(d['border-input'], d['surface']) >= 3, 'dark input border ≥3:1');
+  assert.ok(contrast(d['focus-ring'], d['surface']) >= 3, 'dark focus ring ≥3:1 on surface');
+  assert.ok(contrast(d['focus-ring'], d['bg']) >= 3, 'dark focus ring ≥3:1 on bg');
 });
 
 test('stylesheet: no raw hex colour survives outside :root', () => {
@@ -130,6 +179,10 @@ test('stylesheet: no raw hex colour survives outside :root', () => {
   const outside = css.slice(end);
   const raw = [...outside.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]);
   assert.deepEqual(raw, [], `raw colours outside :root: ${raw.join(', ')}`);
+  // dark theme is an OKLCH token override inside @media screen, never a second hex palette
+  assert.match(css, /@media screen \{\s*:root\[data-theme="dark"\] \{/);
+  assert.match(darkTokens().bg, /^oklch\(/);
+  assert.match(css, /--radius-base:/);
 });
 
 test('stylesheet: every interactive element gets a visible focus ring; reduced motion is honoured', () => {
@@ -185,7 +238,8 @@ test('leads page: labels, filter chips, header scopes and distinct empty states'
   assert.match(text, /Clear filters/, 'filtered-empty offers a recovery action');
   assert.doesNotMatch(text, /No leads stored yet/, 'filtered-empty does not claim the database is empty');
   const populated = await req('GET', '/leads');
-  assert.match(populated.text, /<th scope="col">Name<\/th>/, 'populated leads table headers carry scope="col"');
+  assert.match(populated.text, /<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link" href="\/leads\?[^"]*sort=name/, 'Name header is a sortable link with aria-sort');
+  assert.match(populated.text, /<th scope="col">Location<\/th>|<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link"[^>]*>Location/, 'Location column present');
   assert.match(populated.text, /Showing \d+ of \d+ leads?/, 'populated leads page announces the result count');
 });
 
@@ -200,7 +254,7 @@ test('exim buyers page: accessible filters, chips, scoped headers and filtered-e
   assert.match(text, /Clear all filters/);
   assert.match(text, /Showing \d+ of \d+ buyers?/, 'result count is announced');
   const populated = await req('GET', '/exim/leads');
-  assert.match(populated.text, /<th scope="col">Company \/ contact<\/th>/, 'populated buyers table headers carry scope="col"');
+  assert.match(populated.text, /<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link" href="\/exim\/leads\?[^"]*sort=company/, 'Company header is a sortable link with aria-sort');
   assert.match(populated.text, /Gulf Spice Traders/, 'seeded buyer is listed');
   assert.match(populated.text, /aria-label="CRM status for Gulf Spice Traders"/, 'status select has an accessible name');
 });
@@ -236,4 +290,67 @@ test('client scripts: no blocking alert() dialogs remain', () => {
   assert.match(eximJs, /role', 'alert'/, 'inline errors are announced as alerts');
   const appJs = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
   assert.match(appJs, /data-fill-into/, 'empty-state CTA can target the extraction textarea');
+});
+
+// ---------------------------------------------------------------------------
+// Parity features: dark theme, dialog confirm, field errors, sorting
+// ---------------------------------------------------------------------------
+
+test('dark theme: toggle button + external script + okLCH dark block guarded to screen', async () => {
+  const { text } = await req('GET', '/dashboard');
+  assert.match(text, /<script src="\/theme\.js"><\/script>/, 'theme script loads before stylesheet (no flash)');
+  assert.match(text, /data-theme-toggle[^>]*aria-pressed="false"/, 'toggle is a real button with aria-pressed');
+  assert.match(css, /:root\[data-theme="dark"\]/);
+  assert.match(css, /color-scheme: dark;/);
+  // print must stay light even when the screen theme is dark
+  const printBlock = css.slice(css.indexOf('@media print'));
+  assert.ok(!printBlock.includes('data-theme'), 'print block does not follow the dark theme');
+  assert.ok(css.indexOf('@media screen {') < css.indexOf(':root[data-theme="dark"]'), 'dark theme is nested in @media screen');
+});
+
+test('confirm dialog: native <dialog> replaces window.confirm in both clients', () => {
+  for (const f of ['public/app.js', 'public/exim.js']) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(!/\bconfirm\(/.test(src), `${f} has no window.confirm()`);
+    assert.match(src, /LFConfirm\(/, `${f} uses the shared dialog`);
+  }
+  const dialog = fs.readFileSync(path.join(root, 'public/confirm.js'), 'utf8');
+  assert.match(dialog, /createElement\('dialog'\)/);
+  assert.match(dialog, /aria-labelledby', 'lf-confirm-title'/, 'dialog title is wired for screen readers');
+  assert.match(dialog, /aria-describedby', 'lf-confirm-body'/);
+  assert.match(dialog, /showModal\(\)/);
+  assert.match(dialog, /cancel\.focus\(\)/, 'safe action is focused so Enter does not destroy data');
+  assert.match(css, /dialog\.confirm::backdrop/);
+  const page = fs.readFileSync(path.join(root, 'src/views.mjs'), 'utf8');
+  assert.match(page, /'\/confirm\.js', '\/app\.js'/, 'pages that delete load the dialog first');
+});
+
+test('auth: server errors mark the right field with aria-invalid + aria-describedby', async () => {
+  const bad = await fetch(base + '/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html' },
+    body: new URLSearchParams({ email: 'ui-tester@example.com', password: 'wrong-password' }).toString(),
+    redirect: 'manual',
+  });
+  assert.equal(bad.status, 401);
+  const html = await bad.text();
+  assert.match(html, /id="auth-error" role="alert"/, 'error banner is an alert region');
+  assert.match(html, /Could not sign you in\./, 'error has a plain-language lead-in');
+  assert.match(html, /id="password"[^>]*aria-invalid="true" aria-describedby="auth-error"/, 'password field is marked invalid');
+  assert.match(html, /<form method="post" action="\/login"[^>]*novalidate/, 'novalidate so the accessible summary is the error surface');
+  assert.match(html, /href="#password"/, 'error links to the field to fix');
+});
+
+test('sorting: headers are links with aria-sort and the URL drives the order', async () => {
+  const asc = await req('GET', '/leads?sort=name&dir=asc');
+  assert.match(asc.text, /<th scope="col" aria-sort="ascending"><a class="sort-link" href="\/leads\?[^"]*sort=name&amp;dir=desc"/, 'ascending header links to descending');
+  assert.match(asc.text, /class="filter-chip"[^>]*title="Remove Sorted by name \(asc\) filter"/, 'active sort is visible and removable');
+  const desc = await req('GET', '/leads?sort=name&dir=desc');
+  assert.match(desc.text, /<th scope="col" aria-sort="descending">/, 'direction flips from the URL');
+  // EXIM buyers table has the same contract and rejects unknown columns
+  const exim = await req('GET', '/exim/leads?sort=score&dir=asc');
+  assert.match(exim.text, /aria-sort="(ascending|descending|none)"/);
+  const bogus = await req('GET', '/exim/leads?sort=1;DROP+TABLE+exim_leads');
+  assert.equal(bogus.res.status, 200, 'unknown sort key is ignored, not interpolated');
+  assert.match(bogus.text, /Gulf Spice Traders/, 'data still renders after a bogus sort key');
 });
