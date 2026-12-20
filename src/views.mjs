@@ -113,7 +113,7 @@ export function landingPage(user) {
   return layout({ title: 'Universal lead extractor', user, body });
 }
 
-export function authPage({ mode, error = '', next = '' }) {
+export function authPage({ mode, error = '', next = '', embedded = '' }) {
   const isLogin = mode === 'login';
   const body = `
     <div class="auth-card">
@@ -125,6 +125,7 @@ export function authPage({ mode, error = '', next = '' }) {
       ${error ? `<div class="alert error" role="alert">${e(error)}</div>` : ''}
       <form method="post" action="${isLogin ? '/login' : '/register'}" class="stack" autocomplete="on">
         ${next ? `<input type="hidden" name="next" value="${e(next)}">` : ''}
+        ${embedded ? `<input type="hidden" name="embedded" value="${e(embedded)}">` : ''}
         ${isLogin ? '' : `
         <label>Full name<input name="name" type="text" required maxlength="120" autocomplete="name" placeholder="Priya Sharma"></label>
         <label>Company name<input name="company" type="text" maxlength="120" autocomplete="organization" placeholder="Northstar Robotics (optional)"></label>`}

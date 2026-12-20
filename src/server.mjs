@@ -7,6 +7,7 @@ import {
 import {
   currentUser, requireUser, requirePageUser, wantsHtml, setSessionCookie, clearSessionCookie,
   createSession, destroySession, registerUser, loginUser, throttleKey, isThrottled, recordFailure, clearFailures,
+  isEmbedded, isSecureRequest, resolveAuth, withSessionParam, withSessionParamInHtml,
 } from './lib/auth.mjs';
 import {
   createJob, createJobFromFile, listJobs, getJob, deleteJob, listLeads, countLeads, getLead, deleteLead,
@@ -30,16 +31,37 @@ function jsonError(res, status, message, code) {
   sendJson(res, status, { error: message, code: code || 'error' });
 }
 
+/**
+ * Send an HTML page. When the session was authenticated without a cookie
+ * (embedded preview iframe, bearer/query transport), internal links, forms and
+ * the client script are rewritten to carry the session token so navigation
+ * keeps working even when the browser blocks third-party cookies.
+ */
+function sendPage(res, status, html) {
+  const auth = res.locals?.auth;
+  let out = html;
+  if (auth?.token && auth.source && auth.source !== 'cookie') {
+    out = withSessionParamInHtml(out, auth.token);
+  }
+  sendHtml(res, status, out);
+}
+
 // ---------- Public pages ----------
 
 router.get('/', (req, res) => {
-  const user = currentUser(req);
-  sendHtml(res, 200, views.landingPage(user));
+  const auth = resolveAuth(req);
+  res.locals = { auth };
+  sendPage(res, 200, views.landingPage(auth.user));
 });
 
 router.get('/login', (req, res, { query }) => {
-  if (currentUser(req)) return redirect(res, query.get('next') || '/dashboard');
-  sendHtml(res, 200, views.authPage({ mode: 'login', next: query.get('next') || '' }));
+  const auth = resolveAuth(req);
+  if (auth.user) {
+    const next = query.get('next') || '/dashboard';
+    return redirect(res, auth.source && auth.source !== 'cookie' ? withSessionParam(next, auth.token) : next);
+  }
+  const embedded = isEmbedded(req) ? '1' : '';
+  sendHtml(res, 200, views.authPage({ mode: 'login', next: query.get('next') || '', embedded }));
 });
 
 router.post('/login', async (req, res) => {
@@ -49,20 +71,25 @@ router.post('/login', async (req, res) => {
     const key = throttleKey(clientIp(req), form.email);
     if (isThrottled(key)) {
       if (wantsJson) return jsonError(res, 429, 'Too many sign-in attempts. Try again in 15 minutes.', 'throttled');
-      return sendHtml(res, 429, views.authPage({ mode: 'login', error: 'Too many sign-in attempts. Try again in 15 minutes.' }));
+      return sendHtml(res, 429, views.authPage({ mode: 'login', error: 'Too many sign-in attempts. Try again in 15 minutes.', embedded: isEmbedded(req) ? '1' : '' }));
     }
     const result = await loginUser({ email: form.email, password: form.password });
     if (result.error) {
       recordFailure(key);
       if (wantsJson) return jsonError(res, 401, result.error, 'invalid_credentials');
-      return sendHtml(res, 401, views.authPage({ mode: 'login', error: result.error, next: form.next || '' }));
+      return sendHtml(res, 401, views.authPage({ mode: 'login', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
     }
     clearFailures(key);
     const { token } = createSession(result.user.id, req);
     setSessionCookie(res, token, req);
-    if (wantsJson) return sendJson(res, 200, { ok: true, user: result.user });
+    if (wantsJson) {
+      return sendJson(res, 200, { ok: true, user: result.user, token, session_url: withSessionParam('/dashboard', token) });
+    }
     let next = String(form.next || '/dashboard');
     if (!next.startsWith('/') || next.startsWith('//')) next = '/dashboard';
+    // Embedded preview iframes frequently block cookies; carry the session in
+    // the URL for the first hop so the dashboard is reachable either way.
+    if (isEmbedded(req) || String(form.embedded || '') === '1') next = withSessionParam(next, token);
     return redirect(res, next);
   } catch (err) {
     if (wantsJson) return jsonError(res, err.status || 500, err.message);
@@ -71,8 +98,10 @@ router.post('/login', async (req, res) => {
 });
 
 router.get('/register', (req, res, { query }) => {
-  if (currentUser(req)) return redirect(res, '/dashboard');
-  sendHtml(res, 200, views.authPage({ mode: 'register', next: query.get('next') || '' }));
+  const auth = resolveAuth(req);
+  if (auth.user) return redirect(res, '/dashboard');
+  const embedded = isEmbedded(req) ? '1' : '';
+  sendHtml(res, 200, views.authPage({ mode: 'register', next: query.get('next') || '', embedded }));
 });
 
 router.post('/register', async (req, res) => {
@@ -85,12 +114,13 @@ router.post('/register', async (req, res) => {
     });
     if (result.error) {
       if (wantsJson) return jsonError(res, 400, result.error, 'registration_failed');
-      return sendHtml(res, 400, views.authPage({ mode: 'register', error: result.error, next: form.next || '' }));
+      return sendHtml(res, 400, views.authPage({ mode: 'register', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
     }
     const { token } = createSession(result.user.id, req);
     setSessionCookie(res, token, req);
-    if (wantsJson) return sendJson(res, 201, { ok: true, user: result.user });
-    return redirect(res, '/dashboard');
+    if (wantsJson) return sendJson(res, 201, { ok: true, user: result.user, token, session_url: withSessionParam('/dashboard', token) });
+    const target = (isEmbedded(req) || String(form.embedded || '') === '1') ? withSessionParam('/dashboard', token) : '/dashboard';
+    return redirect(res, target);
   } catch (err) {
     if (wantsJson) return jsonError(res, err.status || 500, err.message);
     return sendHtml(res, err.status || 500, views.authPage({ mode: 'register', error: err.message }));
@@ -99,7 +129,7 @@ router.post('/register', async (req, res) => {
 
 router.post('/logout', (req, res) => {
   destroySession(req);
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   if (!wantsHtml(req)) return sendJson(res, 200, { ok: true });
   return redirect(res, '/');
 });
@@ -110,15 +140,15 @@ router.get('/dashboard', (req, res) => {
   const user = requirePageUser(req, res);
   if (!user) return;
   const stats = dashboardStats(user.id);
-  sendHtml(res, 200, views.dashboardPage({ user, stats, platforms: providerSummary() }));
+  sendPage(res, 200, views.dashboardPage({ user, stats, platforms: providerSummary() }));
 });
 
 router.get('/jobs/:id', (req, res, { params }) => {
   const user = requirePageUser(req, res);
   if (!user) return;
   const job = getJob(user.id, Number(params.id));
-  if (!job) return sendHtml(res, 404, views.layout({ title: 'Not found', user, body: '<section class="panel"><h1>Job not found</h1><p class="muted">It may have been deleted.</p></section>' }));
-  sendHtml(res, 200, views.jobPage({ user, job }));
+  if (!job) return sendPage(res, 404, views.layout({ title: 'Not found', user, body: '<section class="panel"><h1>Job not found</h1><p class="muted">It may have been deleted.</p></section>' }));
+  sendPage(res, 200, views.jobPage({ user, job }));
 });
 
 router.get('/leads', (req, res, { query }) => {
@@ -128,33 +158,35 @@ router.get('/leads', (req, res, { query }) => {
   const jobId = query.get('job_id') ? Number(query.get('job_id')) : null;
   const leads = listLeads(user.id, { jobId, search: filters.q, platform: filters.platform, limit: 500 });
   const total = countLeads(user.id, { jobId, search: filters.q, platform: filters.platform });
-  sendHtml(res, 200, views.leadsPage({ user, leads, total, filters, jobId }));
+  sendPage(res, 200, views.leadsPage({ user, leads, total, filters, jobId }));
 });
 
 router.get('/leads/:id', (req, res, { params }) => {
   const user = requirePageUser(req, res);
   if (!user) return;
   const lead = getLead(user.id, Number(params.id));
-  if (!lead) return sendHtml(res, 404, views.layout({ title: 'Not found', user, body: '<section class="panel"><h1>Lead not found</h1></section>' }));
-  sendHtml(res, 200, views.leadPage({ user, lead }));
+  if (!lead) return sendPage(res, 404, views.layout({ title: 'Not found', user, body: '<section class="panel"><h1>Lead not found</h1></section>' }));
+  sendPage(res, 200, views.leadPage({ user, lead }));
 });
 
 router.get('/platforms', (req, res) => {
-  const user = currentUser(req);
-  sendHtml(res, 200, views.platformsPage({ user, providers: providerSummary() }));
+  const auth = resolveAuth(req);
+  res.locals = { auth };
+  sendPage(res, 200, views.platformsPage({ user: auth.user, providers: providerSummary() }));
 });
 
 router.get('/demo', (req, res) => {
-  const user = currentUser(req);
-  sendHtml(res, 200, views.demoPage({ user, fixtures: listFixtures() }));
+  const auth = resolveAuth(req);
+  res.locals = { auth };
+  sendPage(res, 200, views.demoPage({ user: auth.user, fixtures: listFixtures() }));
 });
 
 // ---------- Auth / account API ----------
 
 router.get('/api/me', (req, res) => {
-  const user = currentUser(req);
-  if (!user) return jsonError(res, 401, 'Not signed in', 'unauthenticated');
-  sendJson(res, 200, { user, plan: config.plan });
+  const auth = resolveAuth(req);
+  if (!auth.user) return jsonError(res, 401, 'Not signed in', 'unauthenticated');
+  sendJson(res, 200, { user: auth.user, plan: config.plan, auth_source: auth.source, cookie_session: auth.source === 'cookie' });
 });
 
 router.post('/api/register', async (req, res) => {
@@ -163,7 +195,7 @@ router.post('/api/register', async (req, res) => {
   if (result.error) return jsonError(res, 400, result.error, 'registration_failed');
   const { token } = createSession(result.user.id, req);
   setSessionCookie(res, token, req);
-  sendJson(res, 201, { ok: true, user: result.user });
+  sendJson(res, 201, { ok: true, user: result.user, token, session_url: withSessionParam('/dashboard', token) });
 });
 
 router.post('/api/login', async (req, res) => {
@@ -180,7 +212,7 @@ router.post('/api/login', async (req, res) => {
 
 router.post('/api/logout', (req, res) => {
   destroySession(req);
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   sendJson(res, 200, { ok: true });
 });
 
@@ -381,6 +413,7 @@ async function parseMultipartFile(req) {
 function notFound(req, res) {
   if (String(req.url).startsWith('/api/')) return jsonError(res, 404, 'Not found', 'not_found');
   const user = currentUser(req);
+  res.locals = { auth: resolveAuth(req) };
   return sendHtml(res, 404, views.layout({
     title: 'Not found', user,
     body: '<section class="panel"><h1>Page not found</h1><p class="muted">The page you requested does not exist. <a href="/">Go home</a></p></section>',
@@ -392,8 +425,9 @@ async function handle(req, res) {
   // Basic security headers (CSP allows no third-party scripts at all)
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('x-frame-options', 'SAMEORIGIN');
-  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'self'");
+  // The app is designed to run inside the Arena preview iframe (cross-origin),
+  // so framing by the preview host is allowed while everything else stays tight.
+  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'");
 
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (serveStatic(req, res, url.pathname)) return;

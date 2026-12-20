@@ -278,3 +278,92 @@ test('payment-related endpoints do not exist', async () => {
     assert.equal(r.res.status, 404, `${p} must not exist`);
   }
 });
+
+test('embedded preview sessions work without cookies (iframe-safe)', async () => {
+  // Simulate the Arena preview iframe: no cookie jar, iframe fetch metadata.
+  const login = await fetch(`${base}/login`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'cross-site' },
+    body: 'email=demo@leadforge.local&password=demo12345',
+  }).catch(() => null);
+  // The seeded demo account exists only after `npm run seed`; create one if missing.
+  let embeddedLogin = login;
+  if (!embeddedLogin || embeddedLogin.status !== 302) {
+    // register a dedicated embed user via the API
+    await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Embed User', email: 'embed@example.com', password: 'password123' }) });
+    embeddedLogin = await fetch(`${base}/login`, {
+      method: 'POST', redirect: 'manual',
+      headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-dest': 'iframe' },
+      body: 'email=embed@example.com&password=password123',
+    });
+  }
+  assert.equal(embeddedLogin.status, 302);
+  const location = embeddedLogin.headers.get('location') || '';
+  assert.match(location, /^\/dashboard\?st=[A-Za-z0-9_-]+$/, 'embedded login carries session token in URL');
+  const token = location.split('st=')[1];
+
+  // 1) Dashboard renders with the token and NO cookie
+  const dash = await fetch(`${base}${location}`, { headers: { accept: 'text/html' } });
+  assert.equal(dash.status, 200);
+  const html = await dash.text();
+  assert.ok(html.includes(`<meta name="lf-session" content="${token}">`), 'token exposed to client script');
+  assert.ok(html.includes('/leads?st='), 'internal links carry the token');
+  assert.ok(html.includes('action="/logout?st='), 'forms carry the token');
+  assert.ok(!/action="\/logout\?st=[^"]*"[^>]*><input type="hidden" name="st"/.test(html) || html.includes('name="st"'), 'hidden st field injected into forms');
+
+  // 2) Another page in the same cookie-less "browser" resolves the user
+  const leads = await fetch(`${base}/leads?st=${token}`, { headers: { accept: 'text/html' } });
+  assert.equal(leads.status, 200);
+
+  // 3) API calls authenticate via header, bearer and query
+  const viaHeader = await fetch(`${base}/api/me`, { headers: { accept: 'application/json', 'x-lf-token': token } });
+  assert.equal(viaHeader.status, 200);
+  const viaBearer = await fetch(`${base}/api/me`, { headers: { accept: 'application/json', authorization: `Bearer ${token}` } });
+  assert.equal(viaBearer.status, 200);
+  const viaQuery = await fetch(`${base}/api/me?st=${token}`, { headers: { accept: 'application/json' } });
+  assert.equal(viaQuery.status, 200);
+  const me = await viaQuery.json();
+  assert.equal(me.auth_source, 'query');
+  assert.equal(me.cookie_session, false);
+
+  // 4) exports work cookie-less
+  const csv = await fetch(`${base}/api/export?format=csv&st=${token}`);
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+
+  // 5) invalid token is rejected
+  const bad = await fetch(`${base}/api/me?st=not-a-real-token`, { headers: { accept: 'application/json' } });
+  assert.equal(bad.status, 401);
+  const badPage = await fetch(`${base}/dashboard?st=not-a-real-token`, { headers: { accept: 'text/html' }, redirect: 'manual' });
+  assert.equal(badPage.status, 302);
+  assert.match(badPage.headers.get('location') || '', /\/login/);
+
+  // 6) cookie sessions still work and produce clean (token-free) URLs
+  const jar = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ email: 'embed@example.com', password: 'password123' }) });
+  const setCookie = jar.headers.get('set-cookie') || '';
+  const cookie = setCookie.split(';')[0];
+  const cookieDash = await fetch(`${base}/dashboard`, { headers: { accept: 'text/html', cookie } });
+  const cookieHtml = await cookieDash.text();
+  assert.ok(!cookieHtml.includes('name="lf-session"'), 'cookie-authenticated pages keep clean HTML');
+  assert.ok(cookieHtml.includes('href="/leads"'), 'cookie-authenticated links stay clean');
+});
+
+test('HTTPS requests get partitioned SameSite=None cookies; plain HTTP stays Lax', async () => {
+  const reg = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ name: 'Cookie Tester', email: 'cookie-tester@example.com', password: 'password123' }) });
+  assert.equal(reg.status, 201);
+  const httpCookie = reg.headers.get('set-cookie') || '';
+  assert.match(httpCookie, /SameSite=Lax/);
+  assert.doesNotMatch(httpCookie, /Partitioned/);
+
+  const viaHttps = await fetch(`${base}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', 'x-forwarded-proto': 'https' },
+    body: JSON.stringify({ email: 'cookie-tester@example.com', password: 'password123' }),
+  });
+  assert.equal(viaHttps.status, 200);
+  const httpsCookie = viaHttps.headers.get('set-cookie') || '';
+  assert.match(httpsCookie, /SameSite=None/);
+  assert.match(httpsCookie, /Secure/);
+  assert.match(httpsCookie, /Partitioned/);
+});

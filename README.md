@@ -35,6 +35,26 @@ npm run seed     # optional: creates demo@leadforge.local / demo12345 + sample l
 npm start        # http://localhost:8787  (binds 0.0.0.0 by default)
 ```
 
+**Demo account (after `npm run seed`):** `demo@leadforge.local` / `demo12345`
+— or register any account (free, no card, no plan picker).
+
+### Troubleshooting: "signed in but bounced back to /login"
+
+If the app runs inside an embedded preview iframe on another origin, browsers
+block third-party cookies, so a `Set-Cookie` on login is silently dropped and
+the next request looks signed out. LeadForge handles this automatically:
+
+- on HTTPS the session cookie is `SameSite=None; Secure; Partitioned`;
+- additionally, when a login comes from an embedded context
+  (`Sec-Fetch-Dest: iframe`, cross-site `Sec-Fetch-Site`, etc.) the redirect
+  goes to `/dashboard?st=<token>` and every in-app link, form and API call
+  carries that token (query parameter / `x-lf-token` header), so the session
+  works even with all cookies blocked.
+
+If you ever land on `/login` while already signed in another way, just open
+the app directly from the preview URL (not inside a nested frame) — cookies
+will then persist normally.
+
 Open the app, create an account (any email + 8-char password — stored locally
 with scrypt), then on the dashboard paste one input per line and press
 **Extract leads**.
@@ -163,8 +183,21 @@ changes:
 
 ## API
 
-All `/api/*` routes (except register/login) require a session cookie
-(`lf_session`, HttpOnly). Form posts also work for browser login.
+All `/api/*` routes (except register/login) require a session. Four transports
+are accepted, checked in this order:
+
+1. `lf_session` cookie (normal browsing) — `HttpOnly`, `SameSite=Lax` on HTTP;
+   `SameSite=None; Secure; Partitioned` on HTTPS so it also survives inside a
+   cross-origin preview iframe.
+2. `Authorization: Bearer <token>` header.
+3. `x-lf-token: <token>` header (used by the bundled client script).
+4. `?st=<token>` query parameter or hidden `st` form field.
+
+Login/register responses include `{ token, session_url }` so non-browser
+clients and cookie-blocking embedded contexts can use transport 2–4. When a
+page is loaded without a cookie, the server injects `<meta name="lf-session">`
+and rewrites internal links/forms to carry `?st=`; with a working cookie the
+HTML stays clean.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -177,6 +210,9 @@ All `/api/*` routes (except register/login) require a session cookie
 | GET/DELETE | `/api/leads/:id` · POST `/api/leads/delete` | detail (`data`, `evidence`) · delete one / bulk |
 | GET | `/api/export` | `?format=csv\|csv-evidence\|json&job_id=&q=&platform=&limit=` |
 | POST | `/api/extract` | `{input, maxPages?}` — synchronous preview, stores nothing |
+
+Login/register return `{"ok":true,"user":…,"token":"…","session_url":"/dashboard?st=…"}`.
+Non-browser clients can pass the token as `?st=…`, `x-lf-token` or `Authorization: Bearer`.
 | GET | `/api/providers` · `/api/demo` | source registry · fixture list |
 
 Example:

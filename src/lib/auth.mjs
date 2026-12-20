@@ -11,26 +11,86 @@ import { config } from '../config.mjs';
 const SESSION_COOKIE = 'lf_session';
 const SESSION_DAYS = 30;
 
-export function setSessionCookie(res, token, req) {
-  const secure = (req.headers['x-forwarded-proto'] || '').includes('https');
-  const parts = [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${SESSION_DAYS * 24 * 3600}`,
-  ];
-  if (secure) parts.push('Secure');
-  res.setHeader('set-cookie', parts.join('; '));
+/** True when the request arrived over HTTPS (directly or via the preview proxy). */
+export function isSecureRequest(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  if (String(req.headers['x-forwarded-ssl'] || '').toLowerCase() === 'on') return true;
+  if (req.socket?.encrypted) return true;
+  // The hosted preview proxy terminates TLS and serves on *.e2b.app; the
+  // browser-facing origin is HTTPS even if no proto header is forwarded.
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (host.endsWith('.e2b.app')) return true;
+  return false;
 }
 
-export function clearSessionCookie(res) {
-  res.setHeader('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+/** True when the request comes from an embedded context (iframe) or another origin. */
+export function isEmbedded(req) {
+  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+  if (['iframe', 'frame', 'embed', 'object'].includes(dest)) return true;
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site === 'cross-site' || site === 'same-site') return true;
+  if (String(req.headers['x-lf-embedded'] || '') === '1') return true;
+  const referer = String(req.headers.referer || '');
+  if (referer) {
+    try {
+      const refHost = new URL(referer).host;
+      const host = String(req.headers.host || '');
+      if (host && refHost !== host) return true;
+    } catch { /* ignore malformed referer */ }
+  }
+  return false;
+}
+
+function cookieAttributes(req, maxAge) {
+  const secure = isSecureRequest(req);
+  // On HTTPS use SameSite=None + Partitioned (CHIPS) so the session survives
+  // inside a cross-site preview iframe even when third-party cookies are blocked.
+  // On plain HTTP (local dev) SameSite=None would be rejected, so use Lax.
+  const parts = [`Path=/`, 'HttpOnly', `Max-Age=${maxAge}`];
+  if (secure) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  return parts.join('; ');
+}
+
+export function setSessionCookie(res, token, req) {
+  res.setHeader('set-cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; ${cookieAttributes(req, SESSION_DAYS * 24 * 3600)}`);
+}
+
+export function clearSessionCookie(res, req = { headers: {} }) {
+  res.setHeader('set-cookie', `${SESSION_COOKIE}=; ${cookieAttributes(req, 0)}`);
 }
 
 export function getSessionToken(req) {
   const cookies = parseCookies(req.headers.cookie);
   return cookies[SESSION_COOKIE] || null;
+}
+
+/**
+ * Extract a session token from any supported transport:
+ *   cookie (normal browsing) → Authorization: Bearer → x-lf-token header
+ *   → ?st= query parameter → st form field.
+ * The URL/header transports make the app work inside cross-origin preview
+ * iframes where browsers refuse to send third-party cookies.
+ */
+export function extractToken(req, opts = {}) {
+  const cookieToken = getSessionToken(req);
+  if (cookieToken) return { token: cookieToken, source: 'cookie' };
+  const auth = String(req.headers.authorization || '');
+  if (/^Bearer\s+/i.test(auth)) return { token: auth.replace(/^Bearer\s+/i, '').trim(), source: 'bearer' };
+  const hdr = req.headers['x-lf-token'];
+  if (hdr) return { token: String(hdr).trim(), source: 'header' };
+  let query = opts.query;
+  if (!query && req.url) {
+    try { query = new URL(req.url, 'http://local.invalid').searchParams; } catch { /* ignore */ }
+  }
+  const st = typeof query?.get === 'function' ? query.get('st') : query?.st;
+  if (st) return { token: String(st).trim(), source: 'query' };
+  if (opts.form && opts.form.st) return { token: String(opts.form.st).trim(), source: 'form' };
+  return { token: null, source: null };
 }
 
 export function createSession(userId, req) {
@@ -42,32 +102,41 @@ export function createSession(userId, req) {
   return { token, expires };
 }
 
-export function destroySession(req) {
-  const token = getSessionToken(req);
+export function destroySession(req, opts = {}) {
+  const { token } = extractToken(req, opts);
   if (!token) return;
   getDb().prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
-/** Resolve the signed-in user from the session cookie, or null. */
-export function currentUser(req) {
-  const token = getSessionToken(req);
-  if (!token) return null;
+/** Resolve the signed-in user + the token/source that authenticated them. */
+export function resolveAuth(req, opts = {}) {
+  const { token, source } = extractToken(req, opts);
+  if (!token) return { user: null, token: null, source: null };
   const db = getDb();
   const row = db.prepare(`
     SELECT u.id, u.name, u.company, u.email, u.phone, u.role, u.created_at, s.expires_at
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?
   `).get(hashToken(token));
-  if (!row) return null;
+  if (!row) return { user: null, token: null, source: null };
   if (row.expires_at < nowIso()) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
-    return null;
+    return { user: null, token: null, source: null };
   }
-  return { id: row.id, name: row.name, company: row.company, email: row.email, phone: row.phone, role: row.role, created_at: row.created_at };
+  return {
+    user: { id: row.id, name: row.name, company: row.company, email: row.email, phone: row.phone, role: row.role, created_at: row.created_at },
+    token,
+    source,
+  };
 }
 
-export function requireUser(req) {
-  const user = currentUser(req);
+/** Resolve the signed-in user from cookie / bearer / header / query / form, or null. */
+export function currentUser(req, opts = {}) {
+  return resolveAuth(req, opts).user;
+}
+
+export function requireUser(req, opts = {}) {
+  const user = currentUser(req, opts);
   if (!user) throw new HttpError(401, 'Authentication required', 'unauthenticated');
   return user;
 }
@@ -84,13 +153,66 @@ export function wantsHtml(req) {
   return accept.includes('text/html');
 }
 
-export function requirePageUser(req, res) {
-  const user = currentUser(req);
+export function requirePageUser(req, res, opts = {}) {
+  const auth = resolveAuth(req, opts);
+  const user = auth.user;
+  res.locals = res.locals || {};
+  res.locals.auth = auth;
   if (!user) {
     redirect(res, `/login?next=${encodeURIComponent(req.url || '/dashboard')}`);
     return null;
   }
   return user;
+}
+
+/** Append ?st=<token> to an internal path (used for cookie-free sessions). */
+export function withSessionParam(path, token) {
+  if (!token) return path;
+  const enc = encodeURIComponent(token);
+  return `${path}${path.includes('?') ? '&' : '?'}st=${enc}`;
+}
+
+/**
+ * Rewrite server-rendered HTML so that a cookie-less session keeps working:
+ *  - exposes the token via <meta name="lf-session"> (read by public/app.js)
+ *  - appends ?st=<token> to internal links and form actions
+ *  - injects a hidden `st` field into every form
+ * When cookies are accepted by the browser the token is never read from the
+ * query string again (cookie auth takes precedence), so normal browsing leaves
+ * clean URLs.
+ */
+export function withSessionParamInHtml(html, token) {
+  if (!token) return html;
+  const safeToken = String(token).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeToken) return html;
+  const metaTag = `<meta name="lf-session" content="${safeToken}">`;
+
+  let out = html.includes('name="lf-session"') ? html : html.replace('</head>', `  ${metaTag}\n</head>`);
+
+  const addParam = (path) => {
+    if (!path.startsWith('/') || path.startsWith('//')) return path;
+    if (/^\/(styles\.css|app\.js|favicon)/.test(path)) return path;
+    try {
+      const u = new URL(path, 'http://local.invalid');
+      if (u.searchParams.get('st') === safeToken) return path;
+      u.searchParams.set('st', safeToken);
+      return `${u.pathname}?${u.searchParams.toString().replace(/&/g, '&amp;')}`;
+    } catch {
+      return path;
+    }
+  };
+
+  out = out.replace(/(href|action)="(\/[^"#]*)"/g, (m, attr, path) => {
+    if (path.startsWith('//')) return m;
+    return `${attr}="${addParam(path)}"`;
+  });
+
+  out = out.replace(/<form([^>]*)>/gi, (m, attrs) => {
+    if (/name="st"/.test(m)) return m;
+    return `<form${attrs}><input type="hidden" name="st" value="${safeToken}">`;
+  });
+
+  return out;
 }
 
 export async function registerUser({ name, company, email, phone, password, confirm }) {

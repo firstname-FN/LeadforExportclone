@@ -7,6 +7,30 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  // Cookie-less sessions (e.g. cross-origin preview iframes that block
+  // third-party cookies) receive the session token via <meta name="lf-session">
+  // and/or the ?st= query parameter. Every request and navigation carries it.
+  function getSessionToken() {
+    const meta = document.querySelector('meta[name="lf-session"]');
+    if (meta && meta.content) return meta.content;
+    try { return new URLSearchParams(window.location.search).get('st') || ''; } catch { return ''; }
+  }
+  const SESSION_TOKEN = getSessionToken();
+
+  function withToken(url) {
+    if (!SESSION_TOKEN || !url) return url;
+    try {
+      const u = new URL(url, window.location.origin);
+      if (u.origin !== window.location.origin) return url;
+      if (!u.searchParams.get('st')) u.searchParams.set('st', SESSION_TOKEN);
+      return u.pathname + '?' + u.searchParams.toString() + (u.hash || '');
+    } catch { return url; }
+  }
+
+  function navigate(url) {
+    window.location.href = withToken(url);
+  }
+
   function setStatus(message, kind) {
     const el = $('#extract-status');
     if (!el) return;
@@ -16,10 +40,12 @@
   }
 
   async function api(path, options = {}) {
-    const res = await fetch(path, {
+    const headers = { accept: 'application/json', ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}), ...(options.headers || {}) };
+    if (SESSION_TOKEN) headers['x-lf-token'] = SESSION_TOKEN;
+    const res = await fetch(withToken(path), {
       credentials: 'same-origin',
-      headers: { accept: 'application/json', ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}) },
       ...options,
+      headers,
     });
     let data = null;
     try { data = await res.json(); } catch { /* non-json */ }
@@ -39,7 +65,7 @@
   }
 
   function goToJob(jobId) {
-    window.location.href = `/jobs/${jobId}`;
+    navigate(`/jobs/${jobId}`);
   }
 
   // ---- Dashboard: create extraction job ----
@@ -104,19 +130,20 @@
       const input = btn.getAttribute('data-run-demo');
       const signedIn = Boolean(document.querySelector('form[action="/logout"]'));
       if (!signedIn) {
-        window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+        navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
         return;
       }
+      const demoInput = input;
       btn.disabled = true;
       const originalText = btn.textContent;
       btn.textContent = 'Running…';
-      setStatus(`Running extraction for ${input}…`);
+      setStatus(`Running extraction for ${demoInput}…`);
       try {
-        const data = await createJob(input, `Demo: ${input}`);
-        window.location.href = `/jobs/${data.jobId}`;
+        const data = await createJob(demoInput, `Demo: ${demoInput}`);
+        navigate(`/jobs/${data.jobId}`);
       } catch (err) {
         if (err.status === 401) {
-          window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+          navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
           return;
         }
         setStatus(err.message, 'error');
@@ -161,7 +188,7 @@
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const rows = leads.map((l) => `
         <tr>
-          <td><a href="/leads/${l.id}"><strong>${esc(l.name || '—')}</strong></a></td>
+          <td><a href="${esc(withToken(`/leads/${l.id}`))}"><strong>${esc(l.name || '—')}</strong></a></td>
           <td>${esc(l.title || '—')}</td>
           <td>${esc(l.company || '—')}</td>
           <td>${l.email ? `<span class="mono">${esc(l.email)}</span>` : '—'}</td>
@@ -193,13 +220,13 @@
         const rows = data.jobs.map((j) => {
           const cls = j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : j.status === 'partial' ? 'warn' : 'live';
           return `<tr>
-            <td><a href="/jobs/${j.id}"><strong>#${j.id} ${esc(j.name)}</strong></a></td>
+            <td><a href="${esc(withToken(`/jobs/${j.id}`))}"><strong>#${j.id} ${esc(j.name)}</strong></a></td>
             <td><span class="status-badge ${cls}">${esc(j.status)}</span></td>
             <td>${j.completed}/${j.total}</td>
             <td>${j.failed}</td>
             <td>${j.lead_count}</td>
             <td class="mono small">${esc((j.created_at || '').slice(0, 19).replace('T', ' '))}</td>
-            <td><a class="link" href="/api/export?format=csv&job_id=${j.id}">CSV</a> · <button class="chip-btn" data-delete-job="${j.id}">Delete</button></td>
+            <td><a class="link" href="${esc(withToken(`/api/export?format=csv&job_id=${j.id}`))}">CSV</a> · <button class="chip-btn" data-delete-job="${j.id}">Delete</button></td>
           </tr>`;
         }).join('');
         jobsTable.innerHTML = `<div class="table-wrap"><table class="data compact">
@@ -235,7 +262,7 @@
         const id = btn.getAttribute('data-delete-lead');
         await api(`/api/leads/${id}`, { method: 'DELETE' });
         const after = btn.getAttribute('data-after-delete');
-        if (after) window.location.href = after;
+        if (after) navigate(after);
         else {
           const row = btn.closest('tr');
           if (row) row.remove();
