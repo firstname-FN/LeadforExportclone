@@ -31,12 +31,15 @@
     window.location.href = withToken(url);
   }
 
+  const escAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
   function setStatus(message, kind) {
     const el = $('#extract-status');
     if (!el) return;
     el.textContent = message;
     el.classList.remove('error', 'ok');
     if (kind) el.classList.add(kind);
+    if (kind === 'error') el.setAttribute('role', 'alert'); else el.removeAttribute('role');
   }
 
   async function api(path, options = {}) {
@@ -91,7 +94,9 @@
 
     $$('[data-fill]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const textarea = $('#job-text');
+        const targetSel = btn.getAttribute('data-fill-into');
+        const textarea = targetSel ? $(targetSel) : $('#job-text');
+        if (!textarea) return;
         const value = btn.getAttribute('data-fill');
         const existing = textarea.value.trim();
         if (!existing) textarea.value = value;
@@ -197,7 +202,7 @@
           <td><span class="pill">${esc(l.platform || '')}</span></td>
         </tr>`).join('');
       return `<div class="table-wrap"><table class="data compact">
-        <thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>LinkedIn</th><th>Source</th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Company</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">LinkedIn</th><th scope="col">Source</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`;
     }
 
@@ -214,7 +219,7 @@
       try {
         const data = await api('/api/jobs');
         if (!data.jobs.length) {
-          jobsTable.innerHTML = '<p class="empty">No extraction jobs yet. Paste something above to start.</p>';
+          jobsTable.innerHTML = '<div class="empty-state"><span class="empty-title"><span class="empty-icon" aria-hidden="true">↗</span>No extraction jobs yet</span><p>Paste a link, JSON, HTML, CSV or vCard in the form above and press <strong>Extract leads</strong> to create your first job.</p></div>';
           return;
         }
         const rows = data.jobs.map((j) => {
@@ -240,7 +245,9 @@
           });
         });
       } catch (err) {
-        jobsTable.innerHTML = `<p class="empty">Could not load jobs: ${esc(err.message)}</p>`;
+        jobsTable.innerHTML = `<div class="alert error" role="alert"><strong>Could not load jobs:</strong> ${esc(err.message)} <button type="button" class="btn ghost small" data-retry-jobs>Retry</button></div>`;
+        const retry = $('[data-retry-jobs]', jobsTable);
+        if (retry) retry.addEventListener('click', () => { jobsTable.innerHTML = '<div class="skeleton row-line"></div>'; loadJobs(); });
       }
     }
     loadJobs();
@@ -268,8 +275,9 @@
           if (row) row.remove();
         }
       } catch (err) {
-        alert(err.message);
         btn.disabled = false;
+        setStatus(`Could not delete lead: ${err.message}`, 'error');
+        btn.insertAdjacentHTML('afterend', ` <span class="error-cell" role="alert">${escAttr(err.message)}</span>`);
       }
     });
   });
@@ -277,14 +285,14 @@
   if (deleteSelected) {
     deleteSelected.addEventListener('click', async () => {
       const ids = $$('.row-check:checked').map((cb) => cb.value);
-      if (!ids.length) { alert('Select at least one lead first.'); return; }
+      if (!ids.length) { setStatus('Select at least one lead first.', 'error'); return; }
       if (!confirm(`Delete ${ids.length} selected lead${ids.length === 1 ? '' : 's'}?`)) return;
       deleteSelected.disabled = true;
       try {
         await api('/api/leads/delete', { method: 'POST', body: JSON.stringify({ ids: ids.map(Number) }) });
         ids.forEach((id) => { const row = $(`[data-lead-row="${id}"]`); if (row) row.remove(); });
       } catch (err) {
-        alert(err.message);
+        setStatus(`Could not delete the selected leads: ${err.message}`, 'error');
         deleteSelected.disabled = false;
       }
     });

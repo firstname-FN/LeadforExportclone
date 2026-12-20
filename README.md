@@ -331,14 +331,39 @@ Copy `.env.example` → `.env` or export variables. Highlights:
 | `FETCH_TIMEOUT_MS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | `20000` / `2500000` / `5` | fetch caps |
 | `ALLOW_PRIVATE_FETCH` | `0` | test-only escape hatch; never enable in production |
 
+## Design system
+
+The interface is a small, dependency-free system documented in
+[`docs/design-audit.md`](docs/design-audit.md) (research notes, heuristic
+evaluation, and the change list). In short:
+
+- **Token tiers** in `public/styles.css`: primitive palette → semantic roles
+  (`--surface`, `--text-muted`, `--border-input`, `--focus-ring`, `--ok/-warn/-bad`)
+  → scales for spacing (4px base), type, radius, shadow, duration. No raw hex
+  outside `:root`.
+- **Accessibility**: WCAG 2.2 AA contrast on every text and UI pairing (input
+  borders and focus ring ≥ 3:1), a `:focus-visible` ring on every interactive
+  element, `scroll-margin-top` under the sticky bar, a skip link, `aria-current`
+  on the active nav item, real `<nav aria-label="Breadcrumb">` breadcrumbs,
+  `scope="col"` on table headers, and labelled filter controls.
+- **States**: skeletons for loading, distinct first-use vs filtered-empty vs
+  error states, and removable active-filter chips with a "Showing X of Y"
+  count on both lead tables.
+- **Client behaviour**: no blocking `alert()`; inline `role="alert"` errors,
+  `aria-busy` on optimistic status changes, and `prefers-reduced-motion`.
+
+`test/ui.test.mjs` guards these invariants (token tiers, contrast ratios, no raw
+hex outside `:root`, focus ring, skip link, filter chips, scoped headers).
+
 ## Project layout
 
 ```
-src/            server, views, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers
-public/         styles.css, app.js (vanilla client: job polling, demo runner, bulk delete)
-fixtures/       26 offline demo payloads across all provider shapes
-test/           node:test suites — extract, export, api (boots real server, temp SQLite)
-scripts/seed.mjs  demo account + sample extraction
+src/            server, views, views for EXIM, routes, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo)
+public/         styles.css (design tokens + components), app.js, exim.js (vanilla client)
+fixtures/       26 offline demo payloads across all provider shapes + EXIM fixtures
+test/           node:test suites — extract, export, api, exim, ui (boots real server, temp SQLite)
+scripts/seed.mjs  demo account + sample extraction + EXIM demo buyers
+docs/           design-audit.md (UI research, heuristic evaluation, design-system changes)
 ```
 
 ## License

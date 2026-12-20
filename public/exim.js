@@ -24,6 +24,15 @@
     } catch { return url; }
   }
 
+  function flash(el, message, kind = 'error') {
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('error', 'ok');
+    el.classList.add(kind);
+    el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    if (kind === 'ok') setTimeout(() => { if (el.textContent === message) { el.textContent = ''; el.removeAttribute('role'); el.classList.remove('ok'); } }, 4000);
+  }
+
   async function api(path, options = {}) {
     const headers = { accept: 'application/json', ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}), ...(options.headers || {}) };
     if (TOKEN) headers['x-lf-token'] = TOKEN;
@@ -61,7 +70,7 @@
       const btn = runForm.querySelector('button[type="submit"]');
       const statusEl = $('#exim-run-status');
       if (btn) { btn.disabled = true; btn.textContent = 'Running… please wait'; }
-      if (statusEl) { statusEl.textContent = 'Starting manual run. This page will refresh with the result when the run finishes…'; statusEl.classList.add('ok'); }
+      if (statusEl) { statusEl.textContent = 'Starting manual run. This page will refresh with the result when the run finishes…'; statusEl.classList.add('ok'); statusEl.setAttribute('role', 'status'); }
     });
   }
 
@@ -69,12 +78,21 @@
   $$('[data-exim-status]').forEach((select) => {
     select.addEventListener('change', async () => {
       const id = select.getAttribute('data-exim-status');
+      const previous = select.getAttribute('data-prev-status') || '';
+      select.setAttribute('aria-busy', 'true');
       try {
         await api(`/api/exim/leads/${id}`, { method: 'PUT', body: JSON.stringify({ status: select.value }) });
+        select.setAttribute('data-prev-status', select.value);
         select.classList.add('saved');
         setTimeout(() => select.classList.remove('saved'), 1200);
       } catch (err) {
-        alert(err.message);
+        if (previous) select.value = previous;
+        const cell = select.closest('td') || select.parentElement;
+        let msg = cell && cell.querySelector('.error-cell');
+        if (!msg && cell) { msg = document.createElement('div'); msg.className = 'error-cell'; msg.setAttribute('role', 'alert'); cell.appendChild(msg); }
+        if (msg) msg.textContent = `Status not saved: ${err.message}`;
+      } finally {
+        select.removeAttribute('aria-busy');
       }
     });
   });
@@ -83,11 +101,17 @@
   $$('[data-exim-delete]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-exim-delete');
-      if (!confirm('Delete this buyer and its activity history?')) return;
+      if (!confirm('Delete this buyer and its activity history? This cannot be undone.')) return;
+      btn.disabled = true;
       try {
         await api(`/api/exim/leads/${id}`, { method: 'DELETE' });
         window.location.href = withToken('/exim/leads');
-      } catch (err) { alert(err.message); }
+      } catch (err) {
+        btn.disabled = false;
+        btn.insertAdjacentHTML('afterend', ' <span class="error-cell" role="alert"></span>');
+        const msg = btn.nextElementSibling;
+        if (msg) msg.textContent = `Delete failed: ${err.message}`;
+      }
     });
   });
 })();

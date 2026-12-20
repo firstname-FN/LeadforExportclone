@@ -13,10 +13,36 @@ const NAV = [
   ['/demo', 'Demo data'],
 ];
 
+export function breadcrumb(items = []) {
+  if (!items.length) return '';
+  const last = items.length - 1;
+  return `<nav class="crumb" aria-label="Breadcrumb"><ol class="crumb-list">${items.map((it, i) => i === last
+    ? `<li aria-current="page">${e(it.label)}</li>`
+    : `<li><a href="${e(it.href)}">${e(it.label)}</a><span aria-hidden="true"> / </span></li>`).join('')}</ol></nav>`;
+}
+
+export function emptyState({ icon = '∅', title, body = '', action = '', tone = '' }) {
+  return `<div class="empty-state${tone ? ` ${tone}` : ''}">
+    <span class="empty-title"><span class="empty-icon" aria-hidden="true">${e(icon)}</span>${e(title)}</span>
+    ${body ? `<p>${body}</p>` : ''}
+    ${action ? `<div class="row gap wrap">${action}</div>` : ''}
+  </div>`;
+}
+
+export function filterChip(label, href) {
+  return `<a class="filter-chip" href="${e(href)}" title="Remove ${e(label)} filter">${e(label)} <span class="x" aria-hidden="true">×</span><span class="sr-only"> (remove filter)</span></a>`;
+}
+
 export function layout({ title, user, body, active = '', scripts = [] }) {
+  // Longest NAV prefix wins, so sub-pages (/exim/leads, /exim/runs/4) keep
+  // their section highlighted and still expose aria-current="page".
+  const activeHref = NAV
+    .map(([href]) => href)
+    .filter((href) => active === href || active.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0] || active;
   const nav = user ? `
     <nav class="mainnav" aria-label="Main">
-      ${NAV.map(([href, label]) => `<a href="${href}" class="${active === href ? 'active' : ''}">${e(label)}</a>`).join('')}
+      ${NAV.map(([href, label]) => `<a href="${href}" class="${activeHref === href ? 'active' : ''}"${activeHref === href ? ' aria-current="page"' : ''}>${e(label)}</a>`).join('')}
     </nav>
     <div class="usermenu">
       <span class="who">${e(user.name)}</span>
@@ -37,6 +63,7 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22V10h9v3h-6v6h5v3H9zm11 0V10h3v9h4v3h-7z' fill='white'/%3E%3C/svg%3E">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="${user ? '/dashboard' : '/'}">
       <span class="brand-mark">LF</span>
@@ -44,7 +71,7 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
     </a>
     ${nav}
   </header>
-  <main class="page ${active === '/login' || active === '/register' ? 'auth-page' : ''}">
+  <main id="main" class="page ${active === '/login' || active === '/register' ? 'auth-page' : ''}" tabindex="-1">
     ${body}
   </main>
   <footer class="sitefoot">
@@ -210,7 +237,7 @@ demo://directory-listing
         ${recentLeads.length ? `
         <div class="table-wrap">
           <table class="data compact">
-            <thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Source</th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Company</th><th scope="col">Email</th><th scope="col">Source</th></tr></thead>
             <tbody>
               ${recentLeads.map((l) => `<tr>
                 <td><a href="/leads/${l.id}">${e(l.name || '—')}</a></td>
@@ -221,7 +248,7 @@ demo://directory-listing
               </tr>`).join('')}
             </tbody>
           </table>
-        </div>` : `<p class="empty">No leads yet. Paste a demo input above to see the pipeline in action.</p>`}
+        </div>` : emptyState({ icon: '↗', title: 'No leads yet', body: 'Paste a demo input above and LeadForge will extract, dedupe and store the contacts here.', action: '<button type="button" class="btn ghost small" data-fill-into="#job-text" data-fill="demo://apollo-contacts">Load a demo input</button>' })}
       </section>
 
       <section class="panel">
@@ -229,7 +256,7 @@ demo://directory-listing
         <ul class="mini-list">
           ${(stats.byPlatform || []).map((p) => `<li><span class="pill">${e(p.platform)}</span><span class="muted">${p.n} lead${p.n === 1 ? '' : 's'}</span></li>`).join('') || '<li class="muted">Nothing extracted yet.</li>'}
         </ul>
-        <div class="panel-head" style="margin-top:1.2rem"><h2>Top companies</h2></div>
+        <div class="panel-head spaced"><h2>Top companies</h2></div>
         <ul class="mini-list">
           ${(stats.topCompanies || []).map((c) => `<li><span>${e(c.company)}</span><span class="muted">${c.n}</span></li>`).join('') || '<li class="muted">—</li>'}
         </ul>
@@ -238,8 +265,8 @@ demo://directory-listing
 
     <section class="panel">
       <div class="panel-head"><h2>Jobs</h2><a class="link" href="/api/jobs" target="_blank" rel="noopener">JSON</a></div>
-      <div id="jobs-table" data-jobs-table>
-        <p class="empty">Loading jobs…</p>
+      <div id="jobs-table" data-jobs-table aria-live="polite">
+        <div class="skeleton row-line"></div><div class="skeleton row-line short"></div>
       </div>
     </section>
   `;
@@ -253,7 +280,7 @@ export function jobPage({ user, job }) {
   const body = `
     <section class="page-head">
       <div>
-        <p class="crumb"><a href="/dashboard">Dashboard</a> / Job #${job.id}</p>
+        ${breadcrumb([{ href: '/dashboard', label: 'Dashboard' }, { label: `Job #${job.id}` }])}
         <h1>${e(job.name)}</h1>
         <p class="muted">Created ${e(job.created_at)}${job.finished_at ? ` · finished ${e(job.finished_at)}` : ''}</p>
       </div>
@@ -277,7 +304,7 @@ export function jobPage({ user, job }) {
       <h2>Inputs</h2>
       <div class="table-wrap">
         <table class="data compact">
-          <thead><tr><th>#</th><th>Input</th><th>Kind</th><th>Status</th><th>Detail</th></tr></thead>
+          <thead><tr><th scope="col">#</th><th scope="col">Input</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
           <tbody>
             ${job.items.map((it) => `<tr>
               <td>${it.line_no}</td>
@@ -299,8 +326,12 @@ export function jobPage({ user, job }) {
           <a class="link" href="/leads?job_id=${job.id}">Open in Leads →</a>
         </div>` : ''}
       </div>
-      <div data-job-leads="${job.id}">
-        <p class="empty">${active ? 'Leads will appear as each input finishes.' : (job.lead_count ? 'Loading leads…' : 'No leads were extracted for this job.')}</p>
+      <div data-job-leads="${job.id}" aria-live="polite">
+        ${active
+          ? '<p class="muted small">Leads will appear here as each input finishes.</p><div class="skeleton row-line"></div><div class="skeleton row-line short"></div>'
+          : (job.lead_count
+            ? '<div class="skeleton row-line"></div><div class="skeleton row-line short"></div>'
+            : emptyState({ icon: '∅', title: 'No leads came out of this job', body: 'Every input was either rejected by the lead gate (no email, phone or website) or failed to extract. Check the input table above for the reason.', action: '<a class="btn ghost small" href="/dashboard">Try another input</a>' }))}
       </div>
     </section>
   `;
@@ -308,6 +339,12 @@ export function jobPage({ user, job }) {
 }
 
 export function leadsPage({ user, leads, total, filters, jobId }) {
+  const chips = [];
+  if (filters.q) chips.push(filterChip(`Search: “${filters.q}”`, `/leads?${new URLSearchParams({ ...(filters.platform ? { platform: filters.platform } : {}), ...(jobId ? { job_id: jobId } : {}) })}`));
+  if (jobId) chips.push(filterChip(`Job #${jobId}`, `/leads?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), ...(filters.platform ? { platform: filters.platform } : {}) })}`));
+  if (filters.platform) chips.push(filterChip(`Source: ${PROVIDERS[filters.platform]?.name || filters.platform}`, `/leads?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), ...(jobId ? { job_id: jobId } : {}) })}`));
+  const activeChips = chips.join('');
+  const filtered = Boolean(filters.q || filters.platform || jobId);
   const body = `
     <section class="page-head">
       <div>
@@ -322,24 +359,27 @@ export function leadsPage({ user, leads, total, filters, jobId }) {
     </section>
 
     <section class="panel">
-      <form method="get" action="/leads" class="filter-bar">
+      <form method="get" action="/leads" class="filter-bar" role="search" aria-label="Filter leads">
         ${jobId ? `<input type="hidden" name="job_id" value="${e(jobId)}">` : ''}
-        <input type="search" name="q" value="${e(filters.q || '')}" placeholder="Search name, email, company, title, location, phone…">
-        <select name="platform">
+        <label class="sr-only" for="leads-q">Search leads</label>
+        <input id="leads-q" type="search" name="q" value="${e(filters.q || '')}" placeholder="Search name, email, company, title, location, phone…">
+        <label class="sr-only" for="leads-platform">Source</label>
+        <select id="leads-platform" name="platform">
           <option value="">All sources</option>
           ${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${e(k)}" ${filters.platform === k ? 'selected' : ''}>${e(p.name)}</option>`).join('')}
         </select>
-        <button class="btn" type="submit">Filter</button>
-        ${filters.q || filters.platform || jobId ? `<a class="btn ghost" href="/leads">Clear</a>` : ''}
+        <button class="btn" type="submit">Apply filters</button>
+        ${filters.q || filters.platform || jobId ? `<a class="btn ghost" href="/leads">Clear all</a>` : ''}
       </form>
+      ${activeChips ? `<div class="filter-chips" aria-label="Active filters"><span>Active filters:</span>${activeChips}<span class="muted" aria-live="polite">Showing ${leads.length} of ${total} lead${total === 1 ? '' : 's'}</span></div>` : (leads.length ? `<p class="tiny muted" aria-live="polite">Showing ${leads.length} of ${total} lead${total === 1 ? '' : 's'}.</p>` : '')}
 
       ${leads.length ? `
       <div class="table-wrap">
         <table class="data">
           <thead>
             <tr>
-              <th><input type="checkbox" id="select-all" aria-label="Select all"></th>
-              <th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>LinkedIn</th><th>Location</th><th>Source</th><th></th>
+              <th scope="col"><input type="checkbox" id="select-all" aria-label="Select all leads on this page"></th>
+              <th scope="col">Name</th><th scope="col">Title</th><th scope="col">Company</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">LinkedIn</th><th scope="col">Location</th><th scope="col">Source</th><th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -360,7 +400,9 @@ export function leadsPage({ user, leads, total, filters, jobId }) {
       </div>
       <div class="bulk-bar">
         <button class="btn ghost small danger" id="delete-selected">Delete selected</button>
-      </div>` : `<p class="empty">No leads match. <a href="/dashboard">Run an extraction →</a></p>`}
+      </div>` : filtered
+        ? emptyState({ icon: '⌕', title: 'No leads match these filters', body: `Nothing matches ${filters.q ? `“${e(filters.q)}”` : 'the current filter'}${filters.platform ? ` in ${e(PROVIDERS[filters.platform]?.name || filters.platform)}` : ''}${jobId ? ` under job #${e(jobId)}` : ''}. Try a shorter search term or clear a filter.`, action: `<a class="btn primary small" href="/leads">Clear filters</a><a class="btn ghost small" href="/dashboard">Run an extraction</a>` })
+        : emptyState({ icon: '↗', title: 'No leads stored yet', body: 'Run an extraction from the dashboard and extracted contacts will show up here.', action: '<a class="btn primary small" href="/dashboard">Go to dashboard</a>' })}
     </section>
   `;
   return layout({ title: 'Leads', user, body, active: '/leads', scripts: ['/app.js'] });
@@ -389,13 +431,13 @@ export function leadPage({ user, lead }) {
     <td>${e(ev.method || '')}</td>
     <td class="mono small">${e(ev.locator || '')}</td>
     <td class="snippet">${ev.snippet ? e(ev.snippet) : ''}</td>
-    <td><span class="conf" title="confidence ${Math.round((ev.confidence || 0) * 100)}%"><span style="width:${Math.max(0, Math.min(100, Math.round((ev.confidence || 0) * 100)))}%"></span></span></td>
+    <td><span class="conf" title="confidence ${Math.round((ev.confidence || 0) * 100)}%" role="img" aria-label="confidence ${Math.round((ev.confidence || 0) * 100)} percent"><span style="--conf:${Math.max(0, Math.min(100, Math.round((ev.confidence || 0) * 100)))}%"></span></span></td>
   </tr>`).join('');
 
   const body = `
     <section class="page-head">
       <div>
-        <p class="crumb"><a href="/leads">Leads</a> / #${lead.id}</p>
+        ${breadcrumb([{ href: '/leads', label: 'Leads' }, { label: `Lead #${lead.id}` }])}
         <h1>${e(lead.name || lead.company || lead.email || 'Lead')}</h1>
         <p class="muted">${e(lead.title || '')}${lead.title && lead.company ? ' · ' : ''}${e(lead.company || '')}</p>
       </div>
@@ -463,10 +505,10 @@ export function leadPage({ user, lead }) {
       ${evidence.length ? `
       <div class="table-wrap">
         <table class="data compact">
-          <thead><tr><th>Field</th><th>Value</th><th>Method</th><th>Locator</th><th>Snippet</th><th>Confidence</th></tr></thead>
+          <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Method</th><th scope="col">Locator</th><th scope="col">Snippet</th><th scope="col">Confidence</th></tr></thead>
           <tbody>${evidenceRows}</tbody>
         </table>
-      </div>` : `<p class="empty">No evidence records were captured for this lead.</p>`}
+      </div>` : emptyState({ icon: '∅', title: 'No evidence records for this lead', body: 'Evidence is captured when a field is found in HTML, JSON or text; this lead was probably created from a plain CSV row.' })}
     </section>
   `;
   return layout({ title: lead.name || `Lead #${lead.id}`, user, body, active: '/leads', scripts: ['/app.js'] });
@@ -513,7 +555,7 @@ export function demoPage({ user, fixtures }) {
     <section class="panel">
       <div class="table-wrap">
         <table class="data compact">
-          <thead><tr><th>Fixture</th><th>Input</th><th>Type</th><th></th></tr></thead>
+          <thead><tr><th scope="col">Fixture</th><th scope="col">Input</th><th scope="col">Type</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             ${fixtures.map((f) => `<tr>
               <td><strong>${e(f.key)}</strong></td>

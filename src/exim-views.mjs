@@ -2,7 +2,7 @@
 // Plain template strings, escaped, no framework, no external scripts (CSP-safe).
 
 import { escapeHtml as e, safeHref } from './lib/security.mjs';
-import { layout } from './views.mjs';
+import { layout, breadcrumb, emptyState, filterChip } from './views.mjs';
 import { INDUSTRIES, REGIONS, CRM_STATUSES, KPI_BENCHMARKS, TARGET_ROLES } from './lib/exim/taxonomy.mjs';
 import { EXIM_COLUMNS } from './lib/exim/crm.mjs';
 
@@ -39,6 +39,27 @@ function regionChecks(selected = []) {
 // ---------- Buyers CRM page ----------
 
 export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
+  const qs = (overrides = {}) => {
+    const merged = { ...filters, ...overrides };
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(merged)) {
+      if (v !== undefined && v !== null && v !== '' && !(k === 'sort' && v === 'score')) p.set(k, v);
+    }
+    const str = p.toString();
+    return `/exim/leads${str ? `?${str}` : ''}`;
+  };
+  const chips = [];
+  if (filters.q) chips.push(filterChip(`Search: “${filters.q}”`, qs({ q: '' })));
+  if (filters.tier) chips.push(filterChip(`Tier ${filters.tier}`, qs({ tier: '' })));
+  if (filters.region) chips.push(filterChip(`Region: ${REGIONS[filters.region]?.label || filters.region}`, qs({ region: '' })));
+  if (filters.industry) chips.push(filterChip(`Commodity: ${INDUSTRIES.find((i) => i.id === filters.industry)?.label || filters.industry}`, qs({ industry: '' })));
+  if (filters.status) chips.push(filterChip(`Status: ${filters.status}`, qs({ status: '' })));
+  if (filters.repeat === '1') chips.push(filterChip('Repeat buyers only', qs({ repeat: '' })));
+  if (filters.min_score) chips.push(filterChip(`Score ≥ ${filters.min_score}`, qs({ min_score: '' })));
+  if (filters.sort && filters.sort !== 'score') chips.push(filterChip(`Sort: ${filters.sort}`, qs({ sort: '' })));
+  const activeChips = chips.join('');
+  const filtered = Boolean(filters.q || filters.tier || filters.region || filters.industry || filters.status || filters.repeat === '1' || filters.min_score);
+
   const rows = leads.map((l) => `
     <tr>
       <td><a href="/exim/leads/${l.id}"><strong>${e(l.company || l.contact_name || '—')}</strong></a>
@@ -77,25 +98,34 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
     </section>
 
     <section class="panel">
-      <form method="get" action="/exim/leads" class="row wrap gap filter-row">
-        <input type="search" name="q" value="${e(filters.q || '')}" placeholder="Search company, contact, email, country…">
-        <select name="tier"><option value="">All tiers</option>${['A', 'B', 'C', 'D'].map((t) => `<option value="${t}"${filters.tier === t ? ' selected' : ''}>Tier ${t}</option>`).join('')}</select>
-        <select name="region"><option value="">All regions</option>${Object.entries(REGIONS).map(([id, r]) => `<option value="${id}"${filters.region === id ? ' selected' : ''}>${e(r.label)}</option>`).join('')}</select>
-        <select name="industry"><option value="">All commodities</option>${INDUSTRIES.map((i) => `<option value="${i.id}"${filters.industry === i.id ? ' selected' : ''}>${e(i.label)}</option>`).join('')}</select>
-        <select name="status"><option value="">Any status</option>${CRM_STATUSES.map((s) => `<option value="${s}"${filters.status === s ? ' selected' : ''}>${e(s)}</option>`).join('')}</select>
+      <form method="get" action="/exim/leads" class="row wrap gap filter-row" role="search" aria-label="Filter buyers">
+        <label class="sr-only" for="exim-q">Search buyers</label>
+        <input id="exim-q" type="search" name="q" value="${e(filters.q || '')}" placeholder="Search company, contact, email, country…">
+        <label class="sr-only" for="exim-tier">Score tier</label>
+        <select id="exim-tier" name="tier"><option value="">All tiers</option>${['A', 'B', 'C', 'D'].map((t) => `<option value="${t}"${filters.tier === t ? ' selected' : ''}>Tier ${t}</option>`).join('')}</select>
+        <label class="sr-only" for="exim-region">Target region</label>
+        <select id="exim-region" name="region"><option value="">All regions</option>${Object.entries(REGIONS).map(([id, r]) => `<option value="${id}"${filters.region === id ? ' selected' : ''}>${e(r.label)}</option>`).join('')}</select>
+        <label class="sr-only" for="exim-industry">Commodity</label>
+        <select id="exim-industry" name="industry"><option value="">All commodities</option>${INDUSTRIES.map((i) => `<option value="${i.id}"${filters.industry === i.id ? ' selected' : ''}>${e(i.label)}</option>`).join('')}</select>
+        <label class="sr-only" for="exim-status">CRM status</label>
+        <select id="exim-status" name="status"><option value="">Any status</option>${CRM_STATUSES.map((s) => `<option value="${s}"${filters.status === s ? ' selected' : ''}>${e(s)}</option>`).join('')}</select>
         <label class="check"><input type="checkbox" name="repeat" value="1"${filters.repeat === '1' ? ' checked' : ''}> Repeat only</label>
-        <select name="sort">${[['score', 'Best score'], ['recent', 'Recently seen'], ['company', 'Company A–Z']].map(([v, l]) => `<option value="${v}"${(filters.sort || 'score') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <button class="btn primary small" type="submit">Filter</button>
-        <a class="link small" href="/exim/leads">Reset</a>
+        <label class="sr-only" for="exim-sort">Sort order</label>
+        <select id="exim-sort" name="sort">${[['score', 'Best score'], ['recent', 'Recently seen'], ['company', 'Company A–Z']].map(([v, l]) => `<option value="${v}"${(filters.sort || 'score') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <button class="btn primary small" type="submit">Apply filters</button>
+        ${filtered || (filters.sort && filters.sort !== 'score') ? '<a class="link small" href="/exim/leads">Clear all</a>' : ''}
       </form>
+      ${activeChips ? `<div class="filter-chips" aria-label="Active filters"><span>Active filters:</span>${activeChips}<span class="muted" aria-live="polite">Showing ${leads.length} of ${total} buyer${total === 1 ? '' : 's'}</span></div>` : `<p class="tiny muted" aria-live="polite">Showing ${leads.length} of ${total} buyer${total === 1 ? '' : 's'}${filters.sort && filters.sort !== 'score' ? ` · sorted by ${e(filters.sort)}` : ''}.</p>`}
 
       ${leads.length ? `
       <div class="table-wrap">
         <table class="data compact exim-table">
-          <thead><tr><th>Company / contact</th><th>Email · phone</th><th>Location</th><th>Commodity</th><th>Channels</th><th>Score</th><th>Status</th><th>Flags</th><th></th></tr></thead>
+          <thead><tr><th scope="col">Company / contact</th><th scope="col">Email · phone</th><th scope="col">Location</th><th scope="col">Commodity</th><th scope="col">Channels</th><th scope="col">Score</th><th scope="col">Status</th><th scope="col">Flags</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-      </div>` : '<p class="empty">No buyers match these filters yet. Run discovery or import a portal export to fill the CRM.</p>'}
+      </div>` : filtered
+        ? emptyState({ icon: '⌕', title: 'No buyers match these filters', body: 'The CRM has buyers, but none match the filters you applied. Remove one filter to widen the search.', action: `<a class="btn primary small" href="/exim/leads">Clear all filters</a><a class="btn ghost small" href="/exim/import">Import a portal export</a>` })
+        : emptyState({ icon: '↗', title: 'No buyers in the CRM yet', body: 'Start a manual discovery run or import a portal export you already own. Buyers with an email or phone are admitted to the CRM.', action: '<a class="btn primary small" href="/exim/run">New manual run</a><a class="btn ghost small" href="/exim/import">Import export</a>' })}
     </section>
   `;
   return layout({ title: 'EXIM CRM — Buyers', user, body, active: '/exim/leads', scripts: ['/exim.js'] });
@@ -110,7 +140,7 @@ export function eximLeadPage({ user, lead }) {
   const body = `
     <section class="page-head">
       <div>
-        <p class="eyebrow"><a class="link" href="/exim/leads">← Buyers</a></p>
+        ${breadcrumb([{ href: '/exim', label: 'EXIM CRM' }, { href: '/exim/leads', label: 'Buyers' }, { label: lead.company || lead.contact_name || `Buyer #${lead.id}` }])}
         <h1>${e(lead.company || lead.contact_name || 'Buyer')}</h1>
         <p class="muted">${e(lead.contact_name || '')}${lead.title ? ` · ${e(lead.title)}` : ''} ${lead.repeat_buyer ? '<span class="pill repeat">active repeat buyer</span>' : ''}</p>
       </div>
@@ -279,10 +309,10 @@ export function eximRunsPage({ user, runs }) {
       ${runs.length ? `
       <div class="table-wrap">
         <table class="data compact">
-          <thead><tr><th>Run</th><th>Name</th><th>Mode</th><th>Status</th><th>Found</th><th>Admitted</th><th>Rejected</th><th>Shortfall</th><th>Started</th></tr></thead>
+          <thead><tr><th scope="col">Run</th><th scope="col">Name</th><th scope="col">Mode</th><th scope="col">Status</th><th scope="col">Found</th><th scope="col">Admitted</th><th scope="col">Rejected</th><th scope="col">Shortfall</th><th scope="col">Started</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-      </div>` : '<p class="empty">No runs yet. Start one from <a class="link" href="/exim/run">New manual run</a>.</p>'}
+      </div>` : emptyState({ icon: '↗', title: 'No runs yet', body: 'Run discovery once and its source report will be listed here with candidates, admissions, rejections and shortfall.', action: '<a class="btn primary small" href="/exim/run">New manual run</a>' })}
     </section>
   `;
   return layout({ title: 'EXIM — Runs', user, body, active: '/exim/runs', scripts: ['/exim.js'] });
@@ -305,7 +335,7 @@ export function eximRunDetailPage({ user, run }) {
   const body = `
     <section class="page-head">
       <div>
-        <p class="eyebrow"><a class="link" href="/exim/runs">← Runs</a></p>
+        ${breadcrumb([{ href: '/exim', label: 'EXIM CRM' }, { href: '/exim/runs', label: 'Runs' }, { label: `Run #${run.id}` }])}
         <h1>Run #${run.id}</h1>
         <p class="muted">${e(run.name)} · ${e(run.mode)} · ${e((run.started_at || '').slice(0, 16).replace('T', ' '))}</p>
       </div>
@@ -334,7 +364,7 @@ export function eximRunDetailPage({ user, run }) {
     </section>
     <section class="panel">
       <h2>Sources in this run</h2>
-      ${items ? `<div class="table-wrap"><table class="data compact"><thead><tr><th>Kind</th><th>Value</th><th>Status</th><th>Candidates</th><th>Admitted</th><th>Rejected</th><th>Notes</th></tr></thead><tbody>${items}</tbody></table></div>` : '<p class="muted">No sources recorded.</p>'}
+      ${items ? `<div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">Kind</th><th scope="col">Value</th><th scope="col">Status</th><th scope="col">Candidates</th><th scope="col">Admitted</th><th scope="col">Rejected</th><th scope="col">Notes</th></tr></thead><tbody>${items}</tbody></table></div>` : '<p class="muted">No sources recorded.</p>'}
     </section>
   `;
   return layout({ title: `EXIM run #${run.id}`, user, body, active: '/exim/runs' });
@@ -450,12 +480,12 @@ export function eximDashboardPage({ user, stats }) {
     <div class="two-col">
       <section class="panel">
         <h2>KPIs vs benchmarks</h2>
-        <div class="table-wrap"><table class="data compact"><thead><tr><th>KPI</th><th>This month</th><th>Benchmark</th><th></th></tr></thead><tbody>${kpiRows}</tbody></table></div>
+        <div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">KPI</th><th scope="col">This month</th><th scope="col">Benchmark</th><th scope="col"><span class="sr-only">Status</span></th></tr></thead><tbody>${kpiRows}</tbody></table></div>
         <p class="tiny muted">${e(stats.kpi_reference)}</p>
       </section>
       <section class="panel">
         <h2>Shortfall &amp; carry-over</h2>
-        ${carryRows ? `<div class="table-wrap"><table class="data compact"><thead><tr><th>Commodity</th><th>Admitted / target</th><th>Shortfall</th></tr></thead><tbody>${carryRows}</tbody></table></div>` : '<p class="empty">No carry-over yet. Start a manual run to generate the first monthly roll-up.</p>'}
+        ${carryRows ? `<div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">Commodity</th><th scope="col">Admitted / target</th><th scope="col">Shortfall</th></tr></thead><tbody>${carryRows}</tbody></table></div>` : emptyState({ icon: '∅', title: 'No carry-over yet', body: 'The monthly roll-up appears after your first manual run. Any shortfall is carried into the next run as a priority.', action: '<a class="btn ghost small" href="/exim/run">Start a manual run</a>' })}
       </section>
     </div>
 
@@ -469,7 +499,7 @@ export function eximDashboardPage({ user, stats }) {
     </div>
     <section class="panel">
       <div class="panel-head"><h2>Recent runs</h2><a class="link small" href="/exim/runs">All runs →</a></div>
-      ${(stats.runs || []).length ? `<div class="table-wrap"><table class="data compact"><thead><tr><th>#</th><th>Name</th><th>Status</th><th>Admitted</th><th>Shortfall</th></tr></thead><tbody>${stats.runs.map((r) => `<tr><td><a class="link" href="/exim/runs/${r.id}">#${r.id}</a></td><td>${e(r.name)}</td><td><span class="pill">${e(r.status)}</span></td><td>${money(r.admitted)}</td><td>${money(r.shortfall)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No runs yet. <a class="link" href="/exim/run">Start a manual run</a>.</p>'}
+      ${(stats.runs || []).length ? `<div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Admitted</th><th scope="col">Shortfall</th></tr></thead><tbody>${stats.runs.map((r) => `<tr><td><a class="link" href="/exim/runs/${r.id}">#${r.id}</a></td><td>${e(r.name)}</td><td><span class="pill">${e(r.status)}</span></td><td>${money(r.admitted)}</td><td>${money(r.shortfall)}</td></tr>`).join('')}</tbody></table></div>` : emptyState({ icon: '↗', title: 'No runs yet', body: 'Runs are manual and on-demand. Start one to search free public sources for buyers in your target commodities and regions.', action: '<a class="btn primary small" href="/exim/run">Start a manual run</a>' })}
     </section>
   `;
   return layout({ title: 'EXIM — Buyer intelligence', user, body, active: '/exim', scripts: ['/exim.js'] });
