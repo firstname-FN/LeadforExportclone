@@ -74,6 +74,11 @@ Sources consulted for the pattern choices:
 - `demoPage` (`src/views.mjs`): deduplicates fixtures by source file (`canonicalFixtures`) — 35 aliases → **27 payloads** — and renders three groups (JSON API / HTML pages / Files) as a card grid with run buttons, fixture counts in a stat grid, and the raw table kept in a `<details>` disclosure.
 - `layout()`: asset URLs now carry content hashes via `assetUrl()`.
 
+### Hamburger menu (`src/views.mjs`, `public/nav.js`, `public/styles.css`)
+
+- Each journey category is now a `<details class="navgroup" name="navgroup">` accordion inside the drawer; the category that owns the current page is rendered `open`. Every item carries an inline stroke SVG icon (`NAV_ICONS`, `aria-hidden`) and a text label. The drawer opens with a profile block (avatar initials, user name, email, theme toggle) and closes with a full-width Sign out button.
+- `public/nav.js` (deferred, `?v=` hashed) provides the exclusive-open fallback for browsers without `name` on `<details>`, closes the drawer on Escape, and resets it when the viewport grows past 1025px.
+
 ### Client (`public/app.js`)
 
 - Dashboard jobs table and job leads table: `scope="col"` on every header, `data-label` on every cell, `data-stack="1"`, `role="region" tabindex="0"` on the wrapper.
@@ -128,7 +133,7 @@ Three journeys, each with the step bar under the header. "Phone" = the stacked/f
 
 Cross-cutting across all three journeys:
 
-- **Navigation**: ≥1025px = 3 journey tabs + account name + theme + Sign out; 900–1024px = same tabs with the account name hidden; 641–899px = "Menu" drawer (every page in three groups, the current-page marker, theme toggle and Sign out); ≤640px = brand + Menu only with account actions in the drawer. The drawer panel is `position: absolute` under the header with its own scroll, so it never pushes content.
+- **Navigation**: ≥1025px = 3 journey tabs + account name + theme + Sign out; 900–1024px = same tabs with the account name hidden; 641–899px = hamburger menu (accordion); ≤640px = brand + Menu only. The hamburger menu is a native `<details class="navdrawer">` containing an accordion of `<details class="navgroup">` categories — **one category open at a time**, the category holding the current page starts expanded, clicking a title toggles it and closes the others (`name="navgroup"` exclusive accordion + `public/nav.js` fallback), each of the 20 pages has an inline SVG icon and a text label, and the profile block (initials avatar, name, email, theme toggle) sits above with Sign out below. The panel is `position: absolute` under the header with its own scroll, so it never pushes content, and Escape closes it returning focus to Menu.
 - **Theme**: `theme.js` runs before the stylesheet to avoid a flash; the toggle is a real `button[aria-pressed]`; dark tokens are guarded to `@media screen` so print stays light.
 - **Assets**: hashed URLs mean a deploy is picked up on the next request without a hard refresh; the unversioned fallback revalidates by ETag.
 

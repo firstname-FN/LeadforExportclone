@@ -429,7 +429,14 @@ test('nav: journey tabs, no-JS drawer with every page, one current marker, all l
   const header = text.slice(0, text.indexOf('</header>'));
   const subbar = text.slice(text.indexOf('<nav class="journeybar"'), text.indexOf('</nav>', text.indexOf('<nav class="journeybar"')) + 6);
   const mainnav = text.slice(text.indexOf('<nav class="mainnav"'), text.indexOf('</nav>', text.indexOf('<nav class="mainnav"')) + 6);
-  const drawer = text.slice(text.indexOf('<details class="navdrawer"'), text.indexOf('</details>', text.indexOf('<details class="navdrawer"')) + 10);
+  // The drawer contains nested <details> categories, so slice it by balanced tags.
+  const drawerStart = text.indexOf('<details class="navdrawer"');
+  let depth = 0, drawerEnd = drawerStart;
+  for (const m of text.slice(drawerStart).matchAll(/<\/?details\b/g)) {
+    depth += m[0] === '</details' ? -1 : 1;
+    if (depth === 0) { drawerEnd = drawerStart + m.index + m[0].length + 1; break; }
+  }
+  const drawer = text.slice(drawerStart, drawerEnd);
   assert.equal((mainnav.match(/aria-current="page"/g) || []).length, 0, 'journey tab is not the current page for a sub-page');
   assert.equal((drawer.match(/aria-current="page"/g) || []).length, 1, 'drawer marks the current page once');
   assert.equal((header.match(/aria-current="page"/g) || []).length, 1, 'one current link in the header');
@@ -439,6 +446,56 @@ test('nav: journey tabs, no-JS drawer with every page, one current marker, all l
   for (const href of ['/dashboard', '/leads', '/platforms', '/demo', '/exim/leads', '/exim/runs', '/exim/import', '/exim/sources', '/trade/fta', '/trade/missions', '/trade/directories', '/trade/events', '/trade/my']) {
     assert.ok(text.includes(`href="${href}"`), `nav links to ${href}`);
   }
+});
+
+test('nav: hamburger menu groups every category as an accordion with one open by default', async () => {
+  const { text } = await req('GET', '/exim/leads', { raw: true, headers: { accept: 'text/html' } });
+  const drawerStart = text.indexOf('<details class="navdrawer"');
+  assert.ok(drawerStart !== -1, 'drawer rendered for a signed-in user');
+  let depth = 0, drawerEnd = drawerStart;
+  for (const m of text.slice(drawerStart).matchAll(/<\/?details\b/g)) {
+    depth += m[0] === '</details' ? -1 : 1;
+    if (depth === 0) { drawerEnd = drawerStart + m.index + m[0].length + 1; break; }
+  }
+  const drawer = text.slice(drawerStart, drawerEnd);
+
+  // Every journey category is a nested <details class="navgroup"> accordion.
+  const groups = [...drawer.matchAll(/<details class="navgroup" name="navgroup"( open)?>/g)];
+  assert.equal(groups.length, 3, 'three categories in the menu');
+  const norm = drawer.replace(/>\s+</g, '><');
+  assert.match(norm, /<details class="navgroup" name="navgroup"><summary class="navgroup-title"><span class="navgroup-label">Lead extraction/, 'first category is a closed accordion');
+  assert.match(norm, /<details class="navgroup" name="navgroup" open><summary class="navgroup-title"><span class="navgroup-label">Buyer intelligence/, 'the category holding the current page is expanded');
+  assert.equal(groups.filter((g) => g[1]).length, 1, 'exactly one category open by default');
+
+  // Each category title carries the label, a page count and a chevron.
+  for (const label of ['Lead extraction', 'Buyer intelligence', 'Trade hub']) {
+    assert.match(norm, new RegExp(`<summary class="navgroup-title"><span class="navgroup-label">${label}</span><span class="navcount" aria-label="\\d+ pages">\\d+</span><span class="navgroup-chevron" aria-hidden="true"><svg `), `${label} title has label + count + chevron`);
+  }
+
+  // Every drawer link has a decorative icon and a text label.
+  const links = [...drawer.matchAll(/<a href="([^"]+)" class="drawer-link[^"]*"[^>]*>(.*?)<\/a>/g)];
+  assert.ok(links.length >= 20, `every menu page is listed (got ${links.length})`);
+  for (const [, href, inner] of links) {
+    assert.match(inner, /^<span class="navglyph" aria-hidden="true"><svg /, `${href} has an inline icon`);
+    assert.match(inner, /<span class="navlabel">[^<]+<\/span>/, `${href} keeps a text label`);
+  }
+
+  // The profile block and sign-out live in the drawer.
+  assert.match(drawer, /<span class="navavatar" aria-hidden="true">[A-Z]{1,2}<\/span>/, 'avatar initials are derived from the user name');
+  assert.match(drawer, /<strong class="navprofile-name">/, 'profile name is shown');
+  assert.match(drawer, /<form method="post" action="\/logout" class="inline"><button class="btn ghost small block" type="submit">Sign out<\/button>/, 'sign out lives in the drawer');
+
+  // Without JavaScript the categories still work (<details>), and nav.js makes
+  // opening one category close the others where `name` is unsupported.
+  assert.match(text, /<script src="\/nav\.js\?v=[a-f0-9]{10}" defer><\/script>/, 'accordion helper is loaded');
+  const navJs = fs.readFileSync(new URL('../public/nav.js', import.meta.url), 'utf8');
+  assert.match(navJs, /other\.open = false/, 'script closes sibling categories');
+  assert.match(navJs, /Escape/, 'Escape closes the drawer');
+
+  // CSS: links only show for the open category, chevron flips when open.
+  assert.match(css, /\.navgroup-links \{ display: none;/, 'links are collapsed by default');
+  assert.match(css, /\.navgroup\[open\] > \.navgroup-links \{ display: flex; \}/, 'open category reveals its links');
+  assert.match(css, /\.navgroup\[open\] > \.navgroup-title \.navgroup-chevron \{ transform: rotate\(180deg\); \}/, 'chevron rotates when open');
 });
 
 test('nav: every nav and step-bar link resolves for a signed-in user (no dead menu items)', async () => {

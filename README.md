@@ -453,9 +453,15 @@ directory, USA Rice, Pulses UK, Dubai Chamber, etc.
 ### Navigation and cookie-less sessions
 
 - The header is organised by **user journey** (Lead extraction → Buyer
-  intelligence → Trade hub) with a step bar per journey; on small screens the
-  tabs fold into a native `<details>` drawer that lists every page under the
-  same headings (no JavaScript required, no dead items).
+  intelligence → Trade hub) with a step bar per journey.
+- On small screens the tabs fold into a **hamburger menu** (`<details class="navdrawer">`)
+  that lists every category as an accordion: each category (`<details class="navgroup">`)
+  expands its pages on title click and closes the other categories, the category
+  containing the current page starts open, every item has an inline icon + text
+  label, and the profile block (name, email, theme toggle, Sign out) sits on top.
+  It works without JavaScript via native `<details>`; `public/nav.js` adds the
+  exclusive-open fallback for browsers without `name` on `<details>` and Escape
+  to close. No dead items, no JS-only menu.
 - Embedded previews without third-party cookies keep their session: links and
   redirect `Location` targets are rewritten with the session token, query
   separators are never mangled (`&amp;` → `&` before re-escaping), and an

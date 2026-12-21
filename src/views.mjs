@@ -15,16 +15,20 @@ const NAV_GROUPS = [
   {
     id: 'leads', label: 'Lead extraction',
     href: '/dashboard',
-    items: [['/dashboard', 'Dashboard'], ['/leads', 'Leads'], ['/platforms', 'Sources'], ['/demo', 'Demo data']],
+    items: [
+      ['/dashboard', 'Dashboard', 'grid'], ['/leads', 'Leads', 'users'],
+      ['/platforms', 'Sources', 'database'], ['/demo', 'Demo data', 'play'],
+    ],
     match: ['/dashboard', '/leads', '/jobs', '/platforms', '/demo'],
   },
   {
     id: 'exim', label: 'Buyer intelligence',
     href: '/exim',
     items: [
-      ['/exim', 'EXIM CRM'], ['/exim/leads', 'Buyers'], ['/exim/run', 'Buyers run'], ['/exim/runs', 'Run history'],
-      ['/exim/import', 'Import'], ['/exim/tools', 'Lead tools'], ['/exim/tools/bulk', 'Bulk tools'],
-      ['/exim/directories', 'Directories'], ['/exim/lists', 'Saved lists'], ['/exim/sources', 'Sources & rules'],
+      ['/exim', 'EXIM CRM', 'briefcase'], ['/exim/leads', 'Buyers', 'building'], ['/exim/run', 'Buyers run', 'run'],
+      ['/exim/runs', 'Run history', 'clock'], ['/exim/import', 'Import', 'upload'], ['/exim/tools', 'Lead tools', 'wrench'],
+      ['/exim/tools/bulk', 'Bulk tools', 'layers'], ['/exim/directories', 'Directories', 'book'],
+      ['/exim/lists', 'Saved lists', 'bookmark'], ['/exim/sources', 'Sources & rules', 'sliders'],
     ],
     match: ['/exim'],
   },
@@ -32,12 +36,53 @@ const NAV_GROUPS = [
     id: 'trade', label: 'Trade hub',
     href: '/trade',
     items: [
-      ['/trade', 'Overview'], ['/trade/fta', 'FTA & tariffs'], ['/trade/missions', 'Embassies & missions'],
-      ['/trade/directories', 'Directories & associations'], ['/trade/events', 'Events & tenders'], ['/trade/my', 'My saved & lookups'],
+      ['/trade', 'Overview', 'globe'], ['/trade/fta', 'FTA & tariffs', 'percent'],
+      ['/trade/missions', 'Embassies & missions', 'flag'], ['/trade/directories', 'Directories & associations', 'folder'],
+      ['/trade/events', 'Events & tenders', 'calendar'], ['/trade/my', 'My saved & lookups', 'star'],
     ],
     match: ['/trade'],
   },
 ];
+
+// Inline SVG icon set for the hamburger menu. Decorative only (aria-hidden);
+// the adjacent label is the accessible name. Paths are 24×24, stroke-based so
+// they inherit the row colour in both light and dark themes.
+const NAV_ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/>',
+  building: '<rect x="4" y="3" width="16" height="18" rx="1.8"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+  run: '<path d="M7 4l12 8-12 8z"/>',
+  clock: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/>',
+  upload: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>',
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M4 17a2 2 0 0 1 2-2h13"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
+  percent: '<path d="M5 19L19 5"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+
+function svgGlyph(key, cls = 'navglyph') {
+  const body = NAV_ICONS[key];
+  if (!body) return '';
+  return `<span class="${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">${body}</svg></span>`;
+}
+
+function initialsOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'LF';
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
 
 // Hrefs that can own the "current page" marker in the main nav: the three
 // journey entry pages plus /exim/tools (which keeps its own top-level slot in
@@ -83,10 +128,26 @@ function journeySubnav(active, activeHref) {
   </nav>`;
 }
 
-function navLink([href, label], activeHref, extraClass = '') {
+function navLink([href, label, icon], activeHref, extraClass = '') {
   const on = activeHref === href;
   const cls = `${extraClass}${on ? ' active' : ''}`.trim();
-  return `<a href="${href}"${cls ? ` class="${cls}"` : ''}${on ? ' aria-current="page"' : ''}>${e(label)}</a>`;
+  return `<a href="${href}"${cls ? ` class="${cls}"` : ''}${on ? ' aria-current="page"' : ''}>${icon ? svgGlyph(icon) : ''}<span class="navlabel">${e(label)}</span></a>`;
+}
+
+// One category inside the hamburger menu. A native <details> so it open/closes
+// with no JavaScript; `name` makes the set an exclusive accordion in modern
+// browsers, and nav.js supplies the same behaviour where `name` is unsupported.
+// Only the category that holds the current page starts expanded.
+function drawerGroup(group, activeHref, openId) {
+  const open = group.id === openId;
+  return `<details class="navgroup" name="navgroup"${open ? ' open' : ''}>
+            <summary class="navgroup-title">
+              <span class="navgroup-label">${e(group.label)}</span>
+              <span class="navcount" aria-label="${group.items.length} pages">${group.items.length}</span>
+              ${svgGlyph('chevron', 'navgroup-chevron')}
+            </summary>
+            <div class="navgroup-links">${group.items.map((item) => navLink(item, activeHref, 'drawer-link')).join('')}</div>
+          </details>`;
 }
 
 export function breadcrumb(items = []) {
@@ -130,6 +191,9 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
   // Longest NAV prefix wins, so sub-pages (/exim/runs/4) keep their section
   // highlighted and still expose aria-current="page".
   const activeHref = resolveActive(active);
+  // The category that contains the current page starts expanded; if the page
+  // is not inside any journey (e.g. a job detail) the first category opens.
+  const openGroupId = journeyFor(active)?.id || NAV_GROUPS[0].id;
   const nav = user ? `
     <nav class="mainnav" aria-label="Main">
       ${NAV_GROUPS.map((g) => tabLink(g, activeHref, active)).join('')}
@@ -137,17 +201,20 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
     <details class="navdrawer">
       <summary class="btn ghost small navdrawer-toggle"><span class="ico" aria-hidden="true">☰</span><span>Menu</span></summary>
       <div class="navdrawer-panel">
-        <nav aria-label="Main (mobile)">
-          ${NAV_GROUPS.map((g) => `<div class="navgroup">
-            <p class="navgroup-label">${e(g.label)}</p>
-            <div class="navgroup-links">${g.items.map((item) => navLink(item, activeHref, 'drawer-link')).join('')}</div>
-          </div>`).join('')}
-        </nav>
-        <div class="navdrawer-account">
-          <span class="who">Signed in as <strong>${e(user.name)}</strong></span>
-          <div class="row gap wrap">
+        <div class="navdrawer-inner">
+          <div class="navprofile">
+            <span class="navavatar" aria-hidden="true">${e(initialsOf(user.name))}</span>
+            <span class="navprofile-text">
+              <strong class="navprofile-name">${e(user.name)}</strong>
+              <span class="navprofile-sub">${e(user.email || 'Signed in')}</span>
+            </span>
             ${themeToggle()}
-            <form method="post" action="/logout" class="inline"><button class="btn ghost small" type="submit">Sign out</button></form>
+          </div>
+          <nav aria-label="Main (mobile)" class="navdrawer-nav">
+            ${NAV_GROUPS.map((g) => drawerGroup(g, activeHref, openGroupId)).join('')}
+          </nav>
+          <div class="navdrawer-account">
+            <form method="post" action="/logout" class="inline"><button class="btn ghost small block" type="submit">Sign out</button></form>
           </div>
         </div>
       </div>
@@ -190,6 +257,7 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
     <span>LeadForge ${e(config.version)} — universal lead extractor. Free &amp; unlimited: no payment, no credits, no subscriptions.</span>
     <span class="muted">Only extract data you are authorized to access, and respect each site's terms and robots.txt.</span>
   </footer>
+  <script src="${e(assetUrl('/nav.js'))}" defer></script>
   ${scripts.map((src) => `<script src="${e(assetUrl(src))}" defer></script>`).join('\n')}
 </body>
 </html>`;
