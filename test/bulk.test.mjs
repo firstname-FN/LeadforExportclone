@@ -422,7 +422,7 @@ test('nav: journey tabs, no-JS drawer with every page, one current marker, all l
   assert.match(text, /<nav class="mainnav" aria-label="Main">[\s\S]*href="\/dashboard"[^>]*>Lead extraction<\/a>/);
   assert.match(text, /href="\/exim" class="active">Buyer intelligence<\/a>/);
   assert.match(text, /href="\/trade"[^>]*>Trade hub<\/a>/);
-  assert.match(text, /href="\/connectors"[^>]*>API connectors<\/a>/);
+  assert.match(text, /href="\/connectors"[^>]*>Connections<\/a>/);
   // Mobile drawer is a native <details> disclosure (works without JS).
   assert.match(text, /<details class="navdrawer">/);
   assert.match(text, /<summary class="btn ghost small navdrawer-toggle">/);
@@ -444,7 +444,7 @@ test('nav: journey tabs, no-JS drawer with every page, one current marker, all l
   assert.equal((subbar.match(/aria-current="page"/g) || []).length, 1, 'one current link in the step bar');
   assert.match(subbar, /href="\/exim\/tools\/bulk"[^>]*aria-current="page"/);
   // Drawer lists every drawer page.
-  for (const href of ['/dashboard', '/leads', '/platforms', '/demo', '/exim/leads', '/exim/runs', '/exim/import', '/exim/sources', '/trade/fta', '/trade/missions', '/trade/directories', '/trade/events', '/trade/my', '/connectors', '/connectors/new', '/connectors/runs', '/connectors/guide']) {
+  for (const href of ['/dashboard', '/leads', '/platforms', '/demo', '/exim/leads', '/exim/runs', '/exim/import', '/exim/sources', '/trade/fta', '/trade/missions', '/trade/directories', '/trade/events', '/trade/my', '/connectors', '/connectors/new', '/connectors/guide']) {
     assert.ok(text.includes(`href="${href}"`), `nav links to ${href}`);
   }
 });
@@ -462,14 +462,14 @@ test('nav: hamburger menu groups every category as an accordion with one open by
 
   // Every journey category is a nested <details class="navgroup"> accordion.
   const groups = [...drawer.matchAll(/<details class="navgroup" name="navgroup"( open)?>/g)];
-  assert.equal(groups.length, 4, 'four categories in the menu (lead extraction, buyer intelligence, trade hub, API connectors)');
+  assert.equal(groups.length, 4, 'four categories in the menu (lead extraction, buyer intelligence, trade hub, connections)');
   const norm = drawer.replace(/>\s+</g, '><');
   assert.match(norm, /<details class="navgroup" name="navgroup"><summary class="navgroup-title"><span class="navgroup-label">Lead extraction/, 'first category is a closed accordion');
   assert.match(norm, /<details class="navgroup" name="navgroup" open><summary class="navgroup-title"><span class="navgroup-label">Buyer intelligence/, 'the category holding the current page is expanded');
   assert.equal(groups.filter((g) => g[1]).length, 1, 'exactly one category open by default');
 
   // Each category title carries the label, a page count and a chevron.
-  for (const label of ['Lead extraction', 'Buyer intelligence', 'Trade hub', 'API connectors']) {
+  for (const label of ['Lead extraction', 'Buyer intelligence', 'Trade hub', 'Connections']) {
     assert.match(norm, new RegExp(`<summary class="navgroup-title"><span class="navgroup-label">${label}</span><span class="navcount" aria-label="\\d+ pages">\\d+</span><span class="navgroup-chevron" aria-hidden="true"><svg `), `${label} title has label + count + chevron`);
   }
 

@@ -363,30 +363,37 @@ from free, official, public sources only:
   its policy of never bypassing login/paywalls — import any export you already
   own via `/exim/import` instead.
 
-## API connectors (bring your own API — Aplify, Apollo, Hunter, Snov, any HTTP endpoint)
+## Connections (bring your own lead source — Aplify, Apollo, Hunter, Snov, Prospeo, any API)
 
-A fourth top-level category at **API connectors** (`/connectors`) lets you plug
-in **your own** third-party lead-data API, with **your own key**, and run it on
-demand to pull **as many leads as you want** straight into this LeadForge
-project. Free and unlimited: no quota on connector runs, pages or stored leads,
-no credits, no payment.
+A fourth top-level category at **Connections** (`/connectors`) lets anyone —
+no coding — plug in the lead service they already pay for, with their own key,
+and press one button to pull **as many leads as they want** into this LeadForge
+project. Free and unlimited: no quota on connections, runs, pages or stored
+leads, no credits, no payment.
+
+The default path is three plain steps and no technical words: **pick your
+provider card → paste the key → press “Connect and get leads”**. The same press
+saves the connection and runs the first fetch, then shows a plain summary (new
+leads / already had / skipped and why) with a sample of what came in.
 
 | Page | Route | What it does |
 |---|---|---|
-| My connectors | `/connectors` | Your connectors as cards (endpoint, auth, pagination, last run, lead count) with Run now / Edit / Delete / Leads / Export, plus a preset launcher and the 5 most recent runs. |
-| Add connector | `/connectors/new` | Form for a connector, pre-filled from a preset (Aplify, Apollo, Hunter, Snov, Prospeo, Custom JSON API). |
-| Connector detail | `/connectors/:id` | The request it makes (key shown only as “stored, encrypted”), the field map, the last run banner with a sample of imported leads, and its run history. `/connectors/:id/edit` edits it. |
-| Run history | `/connectors/runs` | One row per manual run: status, pages fetched, records seen, imported, duplicates, dropped, error, expandable sample. |
-| How it works | `/connectors/guide` | The five steps, the ground rules, and the preset table. |
+| My connections | `/connectors` | Your connections as cards (provider, key saved 🔒, leads count, last result, plain “what happened”) with Get leads now / See leads / Edit / Delete, a three-step strip, built-in sample connections to try with no key, and a “Is my key safe?” panel. |
+| Add a connection | `/connectors/new` | Provider choice cards (Aplify, Apollo, Hunter, Snov, Prospeo, “Any other API”) with one-line taglines; then the key, an optional name, an optional “what leads do you want?” and “pages to fetch”. All technical fields live in a closed **Advanced options** disclosure, pre-filled from the chosen provider. `?sample=demo://<fixture>` opens a ready-made offline sample (no key, no internet). |
+| Connection detail | `/connectors/:id` | Plain-language summary, Get leads now, the result banner with a sample of new leads, “How it is set up”, “What we do with the answer”, the key shown only as “saved, locked 🔒 — never shown”, and recent runs. Technical request details sit in a closed disclosure. `/connectors/:id/edit` edits it (simple form for presets, full form for “Any other API” or `?advanced=1`). |
+| What happened | `/connectors/runs` | One row per run in everyday words: when, which connection, worked / worked with a warning / didn’t work, what happened, what was skipped, expandable sample. Reached from the list and the detail page. |
+| Step-by-step guide | `/connectors/guide` | A short plain-language walkthrough, where to find your key for each provider, an “Is my key safe?” section, and an “If something goes wrong” table (401/403, 429, invalid JSON, 0 new leads, paused connection). |
 
-What a connector is: **base URL** (scheme + host, or `demo://<fixture>` for an
-offline sample run), **method** (GET/POST), **path**, **auth** (Bearer token,
-custom header such as `x-api-key`, query parameter such as `api_key`, or none),
-extra headers/query/body (with `{page}` `{per_page}` `{offset}` `{cursor}`
-tokens), **pagination** (page number, offset, cursor token or single request,
-with a max-pages cap), an optional **records path** (`people`, `data.emails`,
-`results[0].leads`), an optional **field map** (`email: contact.email`,
-`company: organization.name`), and a source label.
+What a connection is under the hood: **base URL** (scheme + host, or
+`demo://<fixture>` for an offline sample run), **method** (GET/POST), **path**,
+**auth** (Bearer token, custom header such as `x-api-key`, query parameter such
+as `api_key`, or none), extra headers/query/body (with `{page}` `{per_page}`
+`{offset}` `{cursor}` tokens), **pagination** (page number, offset, cursor token
+or single request, with a max-pages cap), an optional **records path**
+(`people`, `data.emails`, `results[0].leads`), an optional **field map**
+(`email: contact.email`, `company: organization.name`), and a source label. The
+simple form fills all of this from the preset; **Advanced options** exposes it
+for custom endpoints.
 
 How a run works:
 
@@ -400,20 +407,40 @@ How a run works:
 - Deduplicates against the leads already in your account (same email, same
   LinkedIn, or same name + company) and inserts the rest into `leads` with
   `job_id = NULL` and `platform = connector:<slug>`. They then behave like any
-  other lead: Leads page, source filter (“Your API connectors”), CSV/JSON
+  other lead: Leads page, source filter (“From your connections”), CSV/JSON
   export, delete.
 - Records the run in `connector_runs` (pages, records, imported, duplicates,
   dropped, error) and updates `connectors.last_run_at`.
-- Safety ceilings, not plan limits: up to 50 pages per run (the connector's
-  “max pages”), 25 records per page by default, and 5,000 leads admitted per
-  run. Press Run now again for more — leads already imported are skipped as
-  duplicates, so repeated runs continue where the last one stopped.
+- Safety ceilings, not plan limits: up to 50 pages per run (the connection’s
+  “pages to fetch”), 25 records per page by default, and 5,000 leads admitted
+  per run. Press Get leads now again for more — leads already imported are
+  skipped as duplicates, so repeated runs continue where the last one stopped.
 
-Credential handling: the API key is **encrypted at rest** (AES-256-GCM, key
-derived from `APP_SECRET`), write-only on every page and JSON route — it is
-never rendered in HTML, echoed in errors, included in exports or stored in
-`source_url` (query-string keys are redacted to `api_key=••••`). A blank key on
-edit keeps the stored one; “Remove the stored key” clears it.
+### Keeping keys and secrets safe
+
+- **Encrypted at rest** with AES-256-GCM under a **random 32-byte master key
+  generated once per installation** and kept in the `app_secrets` table — not
+  in the source tree, not in an env-var default, and not derived from
+  `APP_SECRET` (so a pasted-in default secret cannot be reused to decrypt).
+  Every secret gets its own 16-byte salt (`HMAC-SHA256(master, salt)` is the
+  per-row key), so the same key stored twice produces different ciphertexts.
+  Envelope: `v2:<salt>:<iv>:<tag>:<ct>`; legacy `v1:` rows still decrypt.
+- **Write-only**: the key is never rendered in HTML, never returned by any JSON
+  route, never echoed in validation errors, never in exports, and query-string
+  keys are redacted in `source_url` to `••••`. A blank key on edit keeps the
+  stored one; “Remove the saved key” clears it.
+- **Masked secondary secrets**: header/query values whose names look like
+  credentials (`authorization`, `api-key`, `token`, `secret`, `password`, …)
+  and `Bearer …` values are returned as `••••` in every public shape; saving a
+  form that shows `••••` keeps the stored value instead of overwriting it.
+- **Per-user isolation**: every page, run, edit and delete is scoped to the
+  signed-in owner (`user_id`), and owner ids never appear in public shapes.
+- **No forgery, no caching, no indexing**: cross-site state-changing requests
+  are refused (`Sec-Fetch-Site: cross-site`, or an `Origin` host that does not
+  match `Host` → 403 `cross_site_blocked`), every response carries
+  `cache-control: no-store`, and every response carries
+  `x-robots-tag: noindex, nofollow, noarchive` with a `Disallow: /` `robots.txt`.
+  Secrets are scrubbed from error text before it is stored or shown.
 
 Safety and scope: connect only APIs you are entitled to use and respect each
 provider's terms and rate limits. LeadForge never bypasses authentication,
@@ -425,9 +452,12 @@ JSON API (all under the existing session auth, per-user isolated):
 
 - `GET /api/connectors` — list (+ presets + `plan: { paymentRequired:false,
   limits: { connectorRuns:null, storedLeads:null, pagesPerRun:null } }`)
-- `POST /api/connectors` — create (201; 400 with `errors[]` on validation)
+- `POST /api/connectors` — create (201; 400 with `errors[]` on validation).
+  Accepts either the friendly shape `{ provider, api_key, value?, pages?, run? }`
+  or the full technical shape (no `provider`, includes `base_url`).
 - `GET /api/connectors/:id` — detail + recent runs
-- `PUT /api/connectors/:id` — update (omit `api_key` to keep the stored key)
+- `PUT /api/connectors/:id` — update (omit `api_key` to keep the stored key;
+  `clear_key: 1` removes it)
 - `DELETE /api/connectors/:id`
 - `POST /api/connectors/:id/run` — run now (`{max_pages}` optional) → run
   summary, imported/duplicate/dropped counts and a 5-lead sample; 422 when the
@@ -435,8 +465,8 @@ JSON API (all under the existing session auth, per-user isolated):
 - `POST /api/connectors/:id/test` — dry run (stores nothing) with a preview
 - `GET /api/connectors/:id/runs`, `GET /api/connectors/runs`
 
-Two additive tables (`connectors`, `connector_runs`) in the same SQLite
-database; existing tables and routes are untouched.
+Three additive tables (`connectors`, `connector_runs`, `app_secrets`) in the
+same SQLite database; existing tables and routes are untouched.
 
 ## Lead export tools (email finder, verifier, lists, merge)
 
@@ -528,8 +558,8 @@ directory, USA Rice, Pulses UK, Dubai Chamber, etc.
 ### Navigation and cookie-less sessions
 
 - The header is organised by **user journey** (Lead extraction → Buyer
-  intelligence → Trade hub → API connectors) with a step bar per journey
-  (Trade hub and API connectors use their own section tabs instead).
+  intelligence → Trade hub → Connections) with a step bar per journey
+  (Trade hub and Connections use their own section tabs instead).
 - On small screens the tabs fold into a **hamburger menu** (`<details class="navdrawer">`)
   that lists every category as an accordion: each category (`<details class="navgroup">`)
   expands its pages on title click and closes the other categories, the category

@@ -39,8 +39,13 @@ import { parseHTML } from 'linkedom';
 export const CONNECTOR_PRESETS = [
   {
     id: 'aplify',
-    name: 'Aplify (custom API)',
-    notes: 'Generic Aplify-style lead-scraper endpoint. Point the path and query at the endpoint your Aplify plan exposes and paste the key from your Aplify dashboard.',
+    name: 'Aplify',
+    tagline: 'Aplify lead API',
+    notes: 'Aplify-style lead-scraper endpoint. Find your API key in your Aplify dashboard and paste it here. If your plan gives you a different web address and path, you can change it under “Advanced options”.',
+    keyPlaceholder: 'Paste the key from your Aplify dashboard',
+    needsValue: true,
+    valueLabel: 'Optional: what leads do you want? (a search word, industry or city — e.g. “rice importers Dubai”)',
+    valueHint: 'We add this as a search parameter for you. Leave it blank if your Aplify link already returns the list you want.',
     base_url: 'https://api.aplify.io',
     method: 'GET',
     path: '/v1/leads',
@@ -55,7 +60,11 @@ export const CONNECTOR_PRESETS = [
   {
     id: 'apollo',
     name: 'Apollo.io',
-    notes: 'People search (POST JSON). Needs a paid/API-enabled Apollo plan; the key goes in the x-api-key header.',
+    tagline: 'Apollo people search',
+    notes: 'Apollo people search. Copy the API key from your Apollo account and paste it here. Apollo needs an API-enabled (paid) plan for this to work.',
+    keyPlaceholder: 'Paste your Apollo API key',
+    needsValue: false,
+    valueLabel: 'Optional: what leads do you want? (a search word or job title — e.g. “purchasing manager”)',
     base_url: 'https://api.apollo.io',
     method: 'POST',
     path: '/v1/mixed_people/search',
@@ -71,7 +80,13 @@ export const CONNECTOR_PRESETS = [
   {
     id: 'hunter',
     name: 'Hunter.io',
-    notes: 'Domain search (GET). Enter the domain in the query, e.g. domain=yourcompany.com.',
+    tagline: 'Hunter domain search',
+    notes: 'Hunter finds email addresses for a company website. Paste your Hunter API key and type the company’s website address (for example “northstarrobotics.com”).',
+    keyPlaceholder: 'Paste your Hunter API key',
+    needsValue: true,
+    valueParam: 'domain',
+    valueLabel: 'Which company website should we find emails for?',
+    valueHint: 'Just the website address, e.g. northstarrobotics.com — we will look up the people who work there.',
     base_url: 'https://api.hunter.io',
     method: 'GET',
     path: '/v2/domain-search',
@@ -86,7 +101,13 @@ export const CONNECTOR_PRESETS = [
   {
     id: 'snov',
     name: 'Snov.io',
-    notes: 'Domain emails (POST JSON). Snov issues a short-lived access token; paste it as the credential.',
+    tagline: 'Snov domain emails',
+    notes: 'Snov finds email addresses for a company website. Paste your Snov access token and type the company’s website address.',
+    keyPlaceholder: 'Paste your Snov access token',
+    needsValue: true,
+    valueParam: 'domain',
+    valueLabel: 'Which company website should we find emails for?',
+    valueHint: 'Just the website address, e.g. northstarrobotics.com',
     base_url: 'https://api.snov.io',
     method: 'POST',
     path: '/v1/get-domain-emails-with-info',
@@ -102,7 +123,11 @@ export const CONNECTOR_PRESETS = [
   {
     id: 'prospeo',
     name: 'Prospeo',
-    notes: 'Search-person endpoint (POST JSON).',
+    tagline: 'Prospeo people search',
+    notes: 'Prospeo people search. Paste the API key from your Prospeo account.',
+    keyPlaceholder: 'Paste your Prospeo API key',
+    needsValue: false,
+    valueLabel: 'Optional: what leads do you want? (a search word or job title)',
     base_url: 'https://api.prospeo.io',
     method: 'POST',
     path: '/search-person',
@@ -117,8 +142,10 @@ export const CONNECTOR_PRESETS = [
   },
   {
     id: 'custom',
-    name: 'Custom JSON API',
-    notes: 'Any HTTP endpoint that returns JSON (array or envelope), CSV or an HTML listing you are entitled to read.',
+    name: 'Any other API',
+    tagline: 'Your own API link',
+    keyPlaceholder: 'Paste your API key (or leave blank if the link needs no key)',
+    notes: 'Use this if your provider is not in the list. Paste the web address your provider gave you and your key — or use the offline sample to try it without any key.',
     base_url: '',
     method: 'GET',
     path: '',
@@ -136,6 +163,58 @@ export function presetById(id) {
   return CONNECTOR_PRESETS.find((p) => p.id === String(id || '').toLowerCase()) || null;
 }
 
+/** Friendly preset list for the add page and the JSON API (no secrets). */
+export function presetSummary() {
+  return CONNECTOR_PRESETS.map((p) => ({
+    id: p.id, name: p.name, tagline: p.tagline || p.name, notes: p.notes,
+    needsValue: Boolean(p.needsValue), valueLabel: p.valueLabel || '',
+    keyPlaceholder: p.keyPlaceholder || 'Paste your API key',
+    offlineReady: false,
+  }));
+}
+
+/**
+ * Turn a simple "pick a provider + paste your key" choice into a full connector
+ * input for createConnector. Everything technical comes from the preset; the
+ * advanced form fields (when present) still win.
+ */
+export function inputFromPreset(presetId, simple = {}) {
+  const preset = presetById(presetId);
+  if (!preset) return { error: 'Pick who provides your leads.' };
+  const name = String(simple.name || '').trim() || preset.name;
+  const query = { ...(preset.query || {}) };
+  const value = String(simple.value ?? '').trim();
+  if (value && preset.needsValue) {
+    const param = preset.valueParam
+      || Object.keys(query).find((k) => query[k] === '' || query[k] === undefined)
+      || 'q';
+    query[param] = value;
+  }
+  const pagination = { ...(preset.pagination || {}) };
+  if (simple.pages !== undefined && simple.pages !== '') {
+    const n = Number(simple.pages);
+    if (Number.isFinite(n) && n >= 1) pagination.max_pages = Math.max(1, Math.min(Math.round(n), 50));
+  }
+  return {
+    input: {
+      name,
+      base_url: preset.base_url,
+      method: preset.method,
+      path: preset.path,
+      auth_mode: preset.auth_mode,
+      auth_header: preset.auth_header,
+      api_key: simple.api_key || '',
+      query,
+      body: preset.body || {},
+      records_path: preset.records_path,
+      field_map: preset.field_map || {},
+      pagination,
+      platform_label: preset.platform_label || preset.name,
+      is_active: 1,
+    },
+  };
+}
+
 /** Canonical fields a user can map in the field map UI. */
 export const MAP_FIELDS = [
   ['email', 'Email'], ['phone', 'Phone'], ['name', 'Full name'], ['first_name', 'First name'], ['last_name', 'Last name'],
@@ -145,34 +224,97 @@ export const MAP_FIELDS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Credential encryption (AES-256-GCM, key derived from APP_SECRET)
+// Credential encryption (AES-256-GCM, random per-install master key + salt)
 // ---------------------------------------------------------------------------
 
-function keyBytes() {
+// A random 32-byte master key, generated once per installation and stored in
+// the database (app_secrets) — never in the source tree, never in an env var
+// default, never returned by any route. A stolen copy of a connector row's
+// ciphertext is useless without the database itself, and a pasted-in default
+// APP_SECRET cannot be reused to guess the key.
+function masterKey() {
+  const db = getDb();
+  const existing = db.prepare("SELECT value FROM app_secrets WHERE name = 'connector_enc_key'").get();
+  if (existing?.value) return Buffer.from(existing.value, 'hex');
+  const fresh = crypto.randomBytes(32);
+  db.prepare('INSERT OR IGNORE INTO app_secrets (name, value, created_at) VALUES (?, ?, ?)')
+    .run('connector_enc_key', fresh.toString('hex'), nowIso());
+  const stored = db.prepare("SELECT value FROM app_secrets WHERE name = 'connector_enc_key'").get();
+  return Buffer.from(stored?.value || fresh.toString('hex'), 'hex');
+}
+
+// Legacy fallback: earlier builds derived the key from config.appSecret. It is
+// only tried when a row still carries the old v1 envelope, so old rows keep
+// working while every newly written row uses v2 (random master key + salt).
+function legacyKeyBytes() {
   return crypto.createHash('sha256').update(String(config.appSecret || 'leadforge')).digest();
 }
 
+/**
+ * Encrypt a credential. Format (v2): v2:<salt>:<iv>:<tag>:<ciphertext> — a
+ * fresh random salt per secret, so two identical keys never share ciphertext.
+ */
 export function encryptSecret(plain) {
   const value = String(plain ?? '');
   if (!value) return null;
+  const salt = crypto.randomBytes(16);
+  const key = crypto.createHmac('sha256', masterKey()).update(salt).digest();
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', keyBytes(), iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const ct = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `v1:${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`;
+  return `v2:${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`;
 }
 
 export function decryptSecret(enc) {
   if (!enc || typeof enc !== 'string') return '';
   const parts = enc.split(':');
-  if (parts.length !== 4 || parts[0] !== 'v1') return '';
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', keyBytes(), Buffer.from(parts[1], 'hex'));
-    decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
-    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+    if (parts.length === 5 && parts[0] === 'v2') {
+      const key = crypto.createHmac('sha256', masterKey()).update(Buffer.from(parts[1], 'hex')).digest();
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parts[2], 'hex'));
+      decipher.setAuthTag(Buffer.from(parts[3], 'hex'));
+      return Buffer.concat([decipher.update(Buffer.from(parts[4], 'hex')), decipher.final()]).toString('utf8');
+    }
+    if (parts.length === 4 && parts[0] === 'v1') {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', legacyKeyBytes(), Buffer.from(parts[1], 'hex'));
+      decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+      return Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+    }
   } catch {
     return '';
   }
+  return '';
+}
+
+const SECRET_HEADER_RE = /authorization|api[-_ ]?key|apikey|token|secret|password|passwd|credential|auth/i;
+
+/** Mask anything that looks like a credential before it is shown or returned. */
+export function maskSecretValue(value) {
+  const s = String(value ?? '');
+  if (!s) return s;
+  return s.replace(/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{4,}/gi, '$1 ••••');
+}
+
+/** Mask credential-looking header / query values for display (never the raw value). */
+export function maskSecretMap(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    out[k] = SECRET_HEADER_RE.test(k) ? '••••' : maskSecretValue(v);
+  }
+  return out;
+}
+
+/**
+ * When a form is saved, a masked placeholder ("••••") means "keep what was
+ * stored" — so a secret header typed once is never overwritten by its mask.
+ */
+export function keepMaskedIncoming(incoming, existing) {
+  const out = { ...(incoming || {}) };
+  for (const [k, v] of Object.entries(out)) {
+    if (v === '••••' && existing && Object.prototype.hasOwnProperty.call(existing, k)) out[k] = existing[k];
+  }
+  return out;
 }
 
 /** Replace any secret value in free text so it can never leak into an error. */
@@ -287,12 +429,15 @@ export function normaliseConnectorInput(input = {}, existing = null) {
   const authHeader = String(input.auth_header ?? existing?.auth_header ?? 'Authorization').trim().slice(0, 80) || 'Authorization';
   if (/[\r\n]/.test(String(input.auth_header ?? ''))) errors.push('Header name cannot contain line breaks.');
 
-  const headers = asPlainObject(input.headers ?? existing?.headers_json ?? {});
+  const existingHeaders = existing ? safeJson(existing.headers_json, {}) : {};
+  // A value shown as "••••" means the user did not retype it — keep the stored one.
+  const headers = keepMaskedIncoming(asPlainObject(input.headers ?? existingHeaders), existingHeaders);
   for (const [k, v] of Object.entries(headers)) {
     if (/[\r\n]/.test(k) || /[\r\n]/.test(String(v))) errors.push(`Header "${k}" cannot contain line breaks.`);
   }
 
-  const query = asPlainObject(input.query ?? existing?.query_json ?? {});
+  const existingQuery = existing ? safeJson(existing.query_json, {}) : {};
+  const query = keepMaskedIncoming(asPlainObject(input.query ?? existingQuery), existingQuery);
   const body = asPlainObject(input.body ?? existing?.body_json ?? {});
   const fieldMap = asPlainObject(input.field_map ?? existing?.field_map_json ?? {});
   const recordsPath = String(input.records_path ?? existing?.records_path ?? '').trim().slice(0, 200);
@@ -372,13 +517,16 @@ export function publicConnector(row) {
     platform: `connector:${row.slug}`,
     platform_label: row.platform_label || row.name,
     base_url: row.base_url,
+    host: (() => { try { return new URL(row.base_url).hostname; } catch { return 'offline sample'; } })(),
     method: row.method,
     path: row.path,
     auth_mode: row.auth_mode,
     auth_header: row.auth_header,
     has_key: Boolean(row.api_key_enc),
-    headers: safeJson(row.headers_json, {}),
-    query: safeJson(row.query_json, {}),
+    // Secret-looking headers / search parameters are masked on the way out:
+    // a key typed into an extra header is never echoed back to a page or API.
+    headers: maskSecretMap(safeJson(row.headers_json, {})),
+    query: maskSecretMap(safeJson(row.query_json, {})),
     body: safeJson(row.body_json, {}),
     pagination: safeJson(row.pagination_json, {}),
     records_path: row.records_path,

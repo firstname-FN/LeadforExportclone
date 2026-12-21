@@ -292,6 +292,11 @@ CREATE TABLE IF NOT EXISTS connectors (
   last_run_at TEXT,
   UNIQUE(user_id, slug)
 );
+CREATE TABLE IF NOT EXISTS app_secrets (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_connectors_user ON connectors(user_id, id DESC);
 CREATE TABLE IF NOT EXISTS connector_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

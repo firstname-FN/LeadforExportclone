@@ -479,18 +479,52 @@ function withSessionTokenOnRedirect(res) {
   };
 }
 
+// Browsers always send Origin on a cross-site mutation; fetch/XHR from another
+// origin also sends Sec-Fetch-Site. A form post from a foreign page is refused
+// so a third-party site cannot make a signed-in browser change connectors or
+// trigger runs without the user's intent (CSRF defence).
+function isCrossSiteMutation(req) {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+  const secFetch = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (secFetch === 'cross-site') return true;
+  const origin = req.headers.origin;
+  if (!origin || origin === 'null') return false;
+  const host = String(req.headers.host || '').toLowerCase();
+  try {
+    return new URL(origin).host.toLowerCase() !== host;
+  } catch {
+    return false;
+  }
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   withSessionTokenOnRedirect(res);
   // Basic security headers (CSP allows no third-party scripts at all)
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'same-origin');
+  // Signed-in pages and POST results are never cached by a browser or proxy —
+  // no connector form, key field or run banner can linger in a shared cache.
+  res.setHeader('cache-control', 'no-store');
+  // Ask search engines and AI crawlers to leave the app alone; every page is
+  // private (signed-in) and nothing here should be indexed or archived.
+  res.setHeader('x-robots-tag', 'noindex, nofollow, noarchive');
   // The app is designed to run inside the Arena preview iframe (cross-origin),
   // so framing by the preview host is allowed while everything else stays tight.
   res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'");
 
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (serveStatic(req, res, url.pathname, { search: url.search })) return;
+    // Crawlers that honour robots.txt are told there is nothing here for them.
+    if (url.pathname === '/robots.txt') {
+      return sendText(res, 200, 'User-agent: *\nDisallow: /\n');
+    }
+  }
+
+  if (isCrossSiteMutation(req)) {
+    if (url.pathname.startsWith('/api/')) return jsonError(res, 403, 'Cross-site request blocked', 'cross_site_blocked');
+    return sendText(res, 403, 'Cross-site request blocked');
   }
 
   const matched = router.match(req.method === 'HEAD' ? 'GET' : req.method, url.pathname);

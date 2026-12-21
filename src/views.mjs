@@ -43,11 +43,11 @@ const NAV_GROUPS = [
     match: ['/trade'],
   },
   {
-    id: 'connectors', label: 'API connectors',
+    id: 'connectors', label: 'Connections',
     href: '/connectors',
     items: [
-      ['/connectors', 'My connectors', 'plug'], ['/connectors/new', 'Add connector', 'plus'],
-      ['/connectors/runs', 'Run history', 'clock'], ['/connectors/guide', 'How it works', 'book'],
+      ['/connectors', 'My connections', 'plug'], ['/connectors/new', 'Add a connection', 'plus'],
+      ['/connectors/guide', 'Step-by-step guide', 'book'],
     ],
     match: ['/connectors'],
   },
@@ -584,7 +584,7 @@ export function leadsPage({ user, leads, total, filters, jobId, connectorPlatfor
         <select id="leads-platform" name="platform">
           <option value="">All sources</option>
           ${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${e(k)}" ${filters.platform === k ? 'selected' : ''}>${e(p.name)}</option>`).join('')}
-          ${connectorPlatforms.length ? `<optgroup label="Your API connectors">${connectorPlatforms.map((c) => `<option value="${e(c.platform)}" ${filters.platform === c.platform ? 'selected' : ''}>${e(c.label)}</option>`).join('')}</optgroup>` : ''}
+          ${connectorPlatforms.length ? `<optgroup label="From your connections">${connectorPlatforms.map((c) => `<option value="${e(c.platform)}" ${filters.platform === c.platform ? 'selected' : ''}>${e(c.label)}</option>`).join('')}</optgroup>` : ''}
           ${filters.platform && filters.platform.startsWith('connector:') && !connectorPlatforms.some((c) => c.platform === filters.platform) ? `<option value="${e(filters.platform)}" selected>${e(filters.platform)}</option>` : ''}
         </select>
         <button class="btn" type="submit">Apply filters</button>

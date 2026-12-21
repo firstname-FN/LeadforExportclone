@@ -18,6 +18,9 @@ export const config = {
   port: int('PORT', 8787),
   host: process.env.HOST || '0.0.0.0',
   databasePath: process.env.DATABASE_PATH || 'data/leadforge.db',
+  // Used for HMAC/derivation helpers. Connector API keys are NOT derived from
+  // this: they use a random per-install master key kept in the database
+  // (app_secrets), so a default APP_SECRET never makes stored keys guessable.
   appSecret: process.env.APP_SECRET || 'leadforge-local-dev-secret-not-for-production',
   registrationOpen: bool('REGISTRATION_OPEN', true),
   fetch: {
