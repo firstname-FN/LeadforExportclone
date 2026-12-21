@@ -1,0 +1,19 @@
+{
+  "name": "leadforge",
+  "version": "1.0.0",
+  "description": "Universal, payment-free lead extractor: paste profile/directory/API URLs and export structured contact, company and social data as CSV/JSON.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.mjs",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.mjs"
+  },
+  "dependencies": {
+    "linkedom": "0.18.15"
+  },
+  "license": "MIT"
+}

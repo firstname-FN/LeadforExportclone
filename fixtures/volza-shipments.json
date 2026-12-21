@@ -1,0 +1,66 @@
+{
+  "status": "ok",
+  "total_shipments": 4,
+  "shipments": [
+    {
+      "shipment_date": "2025-09-14",
+      "importer": "Meridian Textiles Pvt Ltd",
+      "importer_address": "Plot 42, MIDC Bhosari, Pune, Maharashtra 411026, India",
+      "exporter": "Zhejiang Loomtech Co. Ltd",
+      "exporter_country": "China",
+      "hs_code": "5407.52",
+      "product_description": "Woven synthetic filament fabric, dyed, 150gsm",
+      "quantity": "24,000 meters",
+      "value_usd": "$48,600",
+      "port_of_loading": "Ningbo",
+      "port_of_discharge": "Nhava Sheva (JNPT)",
+      "bill_of_lading": "NBOJVAA1234567",
+      "exporter_website": "https://loomtech.cn",
+      "exporter_email": "exports@loomtech.cn",
+      "exporter_phone": "+86 574 8712 3300"
+    },
+    {
+      "shipment_date": "2025-09-12",
+      "importer": "Meridian Textiles Pvt Ltd",
+      "importer_address": "Plot 42, MIDC Bhosari, Pune, Maharashtra 411026, India",
+      "exporter": "Siam Weave Industries Public Co.",
+      "exporter_country": "Thailand",
+      "hs_code": "6006.32",
+      "product_description": "Knitted polyester fabric, unbleached",
+      "quantity": "18,500 kg",
+      "value_usd": "$37,250",
+      "port_of_loading": "Laem Chabang",
+      "port_of_discharge": "Nhava Sheva (JNPT)",
+      "bill_of_lading": "LCMCH12345678"
+    },
+    {
+      "shipment_date": "2025-08-30",
+      "importer": "Deccan Apparel Exports",
+      "importer_address": "Sector 18, Gurugram, Haryana 122015, India",
+      "exporter": "Pacific Dyeing House Ltd",
+      "exporter_country": "Taiwan",
+      "hs_code": "5402.33",
+      "product_description": "Polyester texturised yarn",
+      "quantity": "12,000 kg",
+      "value_usd": "$29,900",
+      "port_of_loading": "Kaohsiung",
+      "port_of_discharge": "Mundra",
+      "bill_of_lading": "KHHMU987654",
+      "importer_website": "https://deccanapparel.com"
+    },
+    {
+      "shipment_date": "2025-08-22",
+      "importer": "Suryodaya Garments LLP",
+      "importer_address": "Tiruppur, Tamil Nadu 641604, India",
+      "exporter": "Zhejiang Loomtech Co. Ltd",
+      "exporter_country": "China",
+      "hs_code": "5407.52",
+      "product_description": "Woven synthetic filament fabric, printed",
+      "quantity": "9,500 meters",
+      "value_usd": "$21,100",
+      "port_of_loading": "Shanghai",
+      "port_of_discharge": "Chennai",
+      "bill_of_lading": "SHACV556677"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "name": "Thomas Berger",
+      "title": "VP Sales EMEA",
+      "company": "Kestrel Analytics",
+      "companyDomain": "kestrelanalytics.com",
+      "email": "t.berger@kestrelanalytics.com",
+      "location": "Munich, Germany",
+      "linkedinUrl": "https://www.linkedin.com/in/thomas-berger-sales",
+      "phoneNumbers": [
+        { "type": "mobile", "number": "+49 151 2345 6789" },
+        { "type": "work", "number": "+49 89 1234 5670" }
+      ],
+      "companyDetails": {
+        "name": "Kestrel Analytics",
+        "domain": "kestrelanalytics.com",
+        "industry": "Data Analytics",
+        "employees": "201-500",
+        "revenue": "€25M-€50M",
+        "location": "Munich, Germany",
+        "website": "https://kestrelanalytics.com",
+        "linkedin": "https://www.linkedin.com/company/kestrel-analytics"
+      }
+    },
+    {
+      "name": "Aisha Bello",
+      "title": "Procurement Lead",
+      "company": "Lagos Marine Services",
+      "companyDomain": "lagosmarine.ng",
+      "email": "aisha.bello@lagosmarine.ng",
+      "location": "Lagos, Nigeria",
+      "linkedinUrl": "https://www.linkedin.com/in/aisha-bello-procurement",
+      "phoneNumbers": [
+        { "type": "work", "number": "+234 1 271 4400" }
+      ]
+    }
+  ],
+  "pagination": { "total": 2, "page": 1, "perPage": 25 }
+}

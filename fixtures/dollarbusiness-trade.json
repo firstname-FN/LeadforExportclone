@@ -1,0 +1,35 @@
+{
+  "data": {
+    "records": [
+      {
+        "importer_name": "Kaveri Spice Traders",
+        "importer_country": "India",
+        "supplier_name": "Saigon Spice Export JSC",
+        "origin_country": "Vietnam",
+        "hs_code": "0904.11",
+        "product": "Black pepper, whole, dried",
+        "value_usd": "62000",
+        "quantity": "15 MT",
+        "shipment_date": "2025-10-03",
+        "port": "Ho Chi Minh City",
+        "address": "Kochi, Kerala, India",
+        "importer_website": "https://kaverispice.in",
+        "importer_email": "farhan@kaverispice.in",
+        "importer_phone": "+91 484 223 4567"
+      },
+      {
+        "importer_name": "Nordic Roasters AB",
+        "importer_country": "Sweden",
+        "supplier_name": "Cerrado Coffee Exportadora",
+        "origin_country": "Brazil",
+        "hs_code": "0901.21",
+        "product": "Roasted coffee, not decaffeinated",
+        "value_usd": "142000",
+        "quantity": "21 MT",
+        "shipment_date": "2025-09-28",
+        "port": "Santos",
+        "address": "Gothenburg, Sweden"
+      }
+    ]
+  }
+}

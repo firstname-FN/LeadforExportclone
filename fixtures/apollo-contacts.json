@@ -1,0 +1,155 @@
+{
+  "status": "success",
+  "total_entries": 5,
+  "page": 1,
+  "per_page": 25,
+  "people": [
+    {
+      "id": "66f1a2b3c4d5e6f7a8b9c0d1",
+      "first_name": "Priya",
+      "last_name": "Sharma",
+      "name": "Priya Sharma",
+      "email": "priya.sharma@northstarrobotics.com",
+      "email_status": "verified",
+      "title": "VP of Supply Chain",
+      "seniority": "vp",
+      "departments": ["operations", "supply chain"],
+      "company": {
+        "name": "Northstar Robotics",
+        "domain": "northstarrobotics.com",
+        "website_url": "https://northstarrobotics.com",
+        "industry": "Industrial Automation",
+        "estimated_num_employees": 480,
+        "annual_revenue": 82000000,
+        "founded_year": 2012,
+        "city": "Pune",
+        "state": "Maharashtra",
+        "country": "India",
+        "linkedin_url": "https://www.linkedin.com/company/northstar-robotics"
+      },
+      "city": "Pune",
+      "state": "Maharashtra",
+      "country": "India",
+      "linkedin_url": "https://www.linkedin.com/in/priya-sharma-8a1b2c3d",
+      "twitter_url": "https://x.com/priya_scm",
+      "phone_numbers": [
+        { "raw_number": "+91 20 6712 4400", "sanitized_number": "+912067124400", "type": "work_hq" },
+        { "raw_number": "+91 98220 44112", "sanitized_number": "+919822044112", "type": "mobile" }
+      ],
+      "organization_id": "54a1b2c3d4e5f6a7b8c9d0e1",
+      "skills": ["Supply Chain Planning", "Vendor Management", "SAP S/4HANA", "Lean Six Sigma"]
+    },
+    {
+      "id": "66f1a2b3c4d5e6f7a8b9c0d2",
+      "first_name": "Daniel",
+      "last_name": "Okafor",
+      "name": "Daniel Okafor",
+      "email": "d.okafor@brightpathlogistics.com",
+      "email_status": "guessed",
+      "title": "Director of Business Development",
+      "seniority": "director",
+      "departments": ["sales"],
+      "company": {
+        "name": "Brightpath Logistics",
+        "domain": "brightpathlogistics.com",
+        "website_url": "https://brightpathlogistics.com",
+        "industry": "Logistics & Freight",
+        "estimated_num_employees": 1450,
+        "annual_revenue": 310000000,
+        "founded_year": 2004,
+        "city": "Lagos",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "linkedin_url": "https://www.linkedin.com/company/brightpath-logistics"
+      },
+      "city": "Lagos",
+      "country": "Nigeria",
+      "linkedin_url": "https://www.linkedin.com/in/daniel-okafor-bd",
+      "phone_numbers": [
+        { "raw_number": "+234 1 448 9120", "sanitized_number": "+23414489120", "type": "work_hq" }
+      ]
+    },
+    {
+      "id": "66f1a2b3c4d5e6f7a8b9c0d3",
+      "first_name": "Mei",
+      "last_name": "Lin",
+      "name": "Mei Lin",
+      "email": "mei.lin@harborprecision.cn",
+      "email_status": "verified",
+      "title": "Head of Procurement",
+      "seniority": "head",
+      "departments": ["procurement"],
+      "company": {
+        "name": "Harbor Precision Manufacturing",
+        "domain": "harborprecision.cn",
+        "website_url": "https://harborprecision.cn",
+        "industry": "Machinery",
+        "estimated_num_employees": 2600,
+        "annual_revenue": 540000000,
+        "founded_year": 1998,
+        "city": "Shenzhen",
+        "state": "Guangdong",
+        "country": "China"
+      },
+      "city": "Shenzhen",
+      "state": "Guangdong",
+      "country": "China",
+      "linkedin_url": "https://www.linkedin.com/in/mei-lin-procurement",
+      "phone_numbers": [
+        { "raw_number": "+86 755 8899 1200", "sanitized_number": "+8675588991200", "type": "work_hq" }
+      ]
+    },
+    {
+      "id": "66f1a2b3c4d5e6f7a8b9c0d4",
+      "first_name": "Sofia",
+      "last_name": "Marquez",
+      "name": "Sofia Marquez",
+      "email": "sofia@sunrisepackaging.es",
+      "email_status": "verified",
+      "title": "Chief Operating Officer",
+      "seniority": "c_suite",
+      "departments": ["operations"],
+      "company": {
+        "name": "Sunrise Packaging S.L.",
+        "domain": "sunrisepackaging.es",
+        "website_url": "https://sunrisepackaging.es",
+        "industry": "Packaging & Containers",
+        "estimated_num_employees": 320,
+        "founded_year": 2010,
+        "city": "Valencia",
+        "country": "Spain"
+      },
+      "city": "Valencia",
+      "country": "Spain",
+      "linkedin_url": "https://www.linkedin.com/in/sofia-marquez-coo",
+      "twitter_url": "https://twitter.com/sofiamarquez"
+    },
+    {
+      "id": "66f1a2b3c4d5e6f7a8b9c0d5",
+      "first_name": "Ahmed",
+      "last_name": "Al-Farsi",
+      "name": "Ahmed Al-Farsi",
+      "email": "",
+      "email_status": "unavailable",
+      "title": "Founder & Managing Partner",
+      "seniority": "founder",
+      "departments": ["general management"],
+      "company": {
+        "name": "Gulf Horizon Trading LLC",
+        "domain": "gulfhorizontrading.ae",
+        "website_url": "https://gulfhorizontrading.ae",
+        "industry": "Import & Export",
+        "estimated_num_employees": 85,
+        "founded_year": 2016,
+        "city": "Dubai",
+        "country": "United Arab Emirates"
+      },
+      "city": "Dubai",
+      "country": "United Arab Emirates",
+      "linkedin_url": "https://www.linkedin.com/in/ahmed-alfarsi-gulf",
+      "phone_numbers": [
+        { "raw_number": "+971 4 555 0134", "sanitized_number": "+97145550134", "type": "work_hq" }
+      ]
+    }
+  ]
+}

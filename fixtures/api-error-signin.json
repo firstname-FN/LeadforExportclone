@@ -1,0 +1,5 @@
+{
+  "error": "unauthorized",
+  "message": "Invalid API key. Provide a valid key in the Authorization header to access this endpoint.",
+  "status": 401
+}

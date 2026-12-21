@@ -1,0 +1,35 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Ananya Deshpande
+N:Deshpande;Ananya;;;
+TITLE:Director of Operations
+ORG:Northstar Robotics
+EMAIL;TYPE=WORK:ananya.d@northstarrobotics.com
+TEL;TYPE=WORK,VOICE:+91 20 6712 4412
+ADR;TYPE=WORK:;;Hinjewadi Phase 2;Pune;Maharashtra;411057;India
+URL:https://northstarrobotics.com
+X-SOCIALPROFILE;TYPE=linkedin:https://www.linkedin.com/in/ananya-deshpande-ops
+X-SOCIALPROFILE;TYPE=twitter:https://twitter.com/ananya_ops
+NOTE:Operations leader focused on manufacturing scale-up and export readiness.
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Vikram Rao
+N:Rao;Vikram;;;
+TITLE:Chief Executive Officer
+ORG:Northstar Robotics
+EMAIL;TYPE=WORK:vikram.rao@northstarrobotics.com
+TEL;TYPE=WORK,VOICE:+91 20 6712 4401
+ADR;TYPE=WORK:;;Hinjewadi Phase 2;Pune;Maharashtra;411057;India
+URL:https://northstarrobotics.com
+X-SOCIALPROFILE;TYPE=linkedin:https://www.linkedin.com/in/vikram-rao-ceo
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Sneha Kulkarni
+N:Kulkarni;Sneha;;;
+TITLE:Head of Exports
+ORG:Northstar Robotics
+EMAIL;TYPE=WORK:sneha.kulkarni@northstarrobotics.com
+X-SOCIALPROFILE;TYPE=linkedin:https://www.linkedin.com/in/sneha-kulkarni-exports
+END:VCARD

@@ -1,0 +1,58 @@
+{
+  "data": {
+    "domain": "cloudpeakmedia.com",
+    "organization": "Cloudpeak Media",
+    "emails": [
+      {
+        "value": "claire.dubois@cloudpeakmedia.com",
+        "type": "personal",
+        "confidence": 96,
+        "first_name": "Claire",
+        "last_name": "Dubois",
+        "position": "Creative Director",
+        "department": "design",
+        "seniority": "director",
+        "linkedin": "https://www.linkedin.com/in/claire-dubois-creative",
+        "twitter": "https://twitter.com/clairedubois",
+        "phone_number": "+33 1 84 80 12 34",
+        "sources": [
+          { "uri": "https://cloudpeakmedia.com/team", "domain": "cloudpeakmedia.com", "extracted_on": "2025-11-02" }
+        ],
+        "verification": { "date": "2025-11-20", "status": "valid" }
+      },
+      {
+        "value": "marcus.ng@cloudpeakmedia.com",
+        "type": "personal",
+        "confidence": 88,
+        "first_name": "Marcus",
+        "last_name": "Ng",
+        "position": "Head of Growth",
+        "department": "marketing",
+        "seniority": "head",
+        "linkedin": "https://www.linkedin.com/in/marcus-ng-growth",
+        "verification": { "date": "2025-11-18", "status": "accept_all" }
+      },
+      {
+        "value": "hello@cloudpeakmedia.com",
+        "type": "generic",
+        "confidence": 70,
+        "first_name": null,
+        "last_name": null,
+        "position": null,
+        "department": null
+      }
+    ],
+    "pattern": "{first}.{last}",
+    "organization_info": {
+      "name": "Cloudpeak Media",
+      "domain": "cloudpeakmedia.com",
+      "website": "https://cloudpeakmedia.com",
+      "industry": "Marketing & Advertising",
+      "country": "France",
+      "city": "Paris",
+      "linkedin": "https://www.linkedin.com/company/cloudpeak-media",
+      "instagram": "https://instagram.com/cloudpeakmedia"
+    }
+  },
+  "meta": { "results": 3, "limit": 10, "offset": 0 }
+}
