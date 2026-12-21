@@ -1,0 +1,14 @@
+{
+  "note": "Bundled offline sample shaped like the UN Comtrade public preview response. Used ONLY when the sandbox has no outbound internet, and always labelled as sample data in the UI. Not live figures.",
+  "validation": { "status": { "name": "Ok", "value": 0 } },
+  "data": [
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 0, "partnerDesc": "World", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "1006", "cmdDesc": "Rice", "period": "2024", "primaryValue": 12345678901, "qty": 4000000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 784, "partnerDesc": "United Arab Emirates", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "1006", "cmdDesc": "Rice", "period": "2024", "primaryValue": 1500000000, "qty": 500000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 842, "partnerDesc": "USA", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "1006", "cmdDesc": "Rice", "period": "2024", "primaryValue": 1100000000, "qty": 380000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 682, "partnerDesc": "Saudi Arabia", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "1006", "cmdDesc": "Rice", "period": "2024", "primaryValue": 980000000, "qty": 340000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 0, "partnerDesc": "World", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "0904", "cmdDesc": "Pepper; dried fruits of the genus Capsicum or Pimenta", "period": "2024", "primaryValue": 1300000000, "qty": 480000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 0, "partnerDesc": "World", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "0910", "cmdDesc": "Ginger, saffron, turmeric (curcuma), thyme, bay leaves, curry and other spices", "period": "2024", "primaryValue": 750000000, "qty": 210000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 0, "partnerDesc": "World", "flowCode": "X", "flowDesc": "Exports", "cmdCode": "0901", "cmdDesc": "Coffee, whether or not roasted or decaffeinated", "period": "2024", "primaryValue": 460000000, "qty": 90000, "qtyUnitAbbr": "kg" },
+    { "reporterCode": 699, "reporterDesc": "India", "partnerCode": 0, "partnerDesc": "World", "flowCode": "M", "flowDesc": "Imports", "cmdCode": "1511", "cmdDesc": "Palm oil and its fractions", "period": "2024", "primaryValue": 8200000000, "qty": 9200000, "qtyUnitAbbr": "kg" }
+  ]
+}

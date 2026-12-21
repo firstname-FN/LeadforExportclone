@@ -331,6 +331,38 @@ Copy `.env.example` → `.env` or export variables. Highlights:
 | `FETCH_TIMEOUT_MS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | `20000` / `2500000` / `5` | fetch caps |
 | `ALLOW_PRIVATE_FETCH` | `0` | test-only escape hatch; never enable in production |
 
+## Trade hub (official trade data, FTA, missions, directories, tenders)
+
+A single new-menu module at **Trade hub** (`/trade`) with six sub-tabs, built
+from free, official, public sources only:
+
+| Tab | Route | What it holds |
+|---|---|---|
+| Trade statistics | `/trade` | Country import/export and port-data portals (India TRADESTAT/DGCI&S/Commerce dashboard, USA Trade Online, USITC DataWeb, Eurostat Comext, UK Trade Info, Japan Customs, China GACC, Brazil Comex Stat, Canada StatCan, Mexico INEGI, SARS, SingStat, GASTAT, UAE trade dashboard) plus global aggregators (UN Comtrade, WITS, ITC Trade Map, WTO TTD). Includes a **country trade snapshot** form backed by the free UN Comtrade public preview API (no key, ≤500 rows). |
+| FTA & tariffs | `/trade/fta` | Agreement texts, applied/bound tariffs, rules of origin and certificate-of-origin tools (commerce.gov.in, Indian Trade Portal, EU Access2Markets, ITC Rules of Origin Facilitator, Market Access Map, UAE CEPA, WTO TTD) and an **India FTA orientation table** with status flags. |
+| Embassies & missions | `/trade/missions` | MEA Indian Missions Abroad directory, IGOD, ITPO, and embassy/high-commission sites for USA, UK, Germany, France, UAE, Saudi Arabia, Singapore, Japan, Australia, Canada, Kenya, Iraq, plus trade-promotion agencies (JETRO, EnterpriseSG, KOTRA, Austrade, US Commercial Service, UK DBT). |
+| Directories & associations | `/trade/directories` | FIEO, APEDA, Spices Board, Tea Board, Coffee Board, MPEDA, EEPC, TEXPROCIL, GJEPC, CEPC, AEPC, CHEMEXCIL, CII, FICCI, ASSOCHAM, ICC/WCF. |
+| Events & tenders | `/trade/events` | ITPO fair calendar, India Trade Fair, GeM, CPPP, EU TED, UNGM. |
+| My saved & lookups | `/trade/my` | Pinned sources and saved UN Comtrade snapshots (CSV/JSON export). |
+
+- Catalog of 80 verified official sources, searchable (term + section), every
+  external link rendered with `rel="noopener noreferrer"`.
+- JSON API: `GET /api/trade/catalog`, `GET /api/trade/fta`,
+  `GET /api/trade/comtrade/reporters`, `POST /api/trade/comtrade/preview`,
+  `GET|POST /api/trade/saved`, `DELETE /api/trade/saved/:entryId`,
+  `GET|POST /api/trade/lookups`, `GET|DELETE /api/trade/lookups/:id`,
+  `GET /api/trade/lookups/:id/export?format=csv|json`.
+- Cost: ₹0 — no API key, no paid subscription, no login to any third-party
+  portal. UN Comtrade preview calls the documented public endpoint and degrades
+  with a clear message when the sandbox is offline.
+- Two new additive tables (`trade_saved`, `trade_lookups`) in the same SQLite
+  database. Existing tables and routes are untouched.
+- Primary scope note: the public Comtrade snapshot is the aggregate statistical
+  picture (country × HS × partner). Company-level bills of lading (what a
+  commercial port-data tool sells) are not publicly published; LeadForge keeps
+  its policy of never bypassing login/paywalls — import any export you already
+  own via `/exim/import` instead.
+
 ## Lead export tools (email finder, verifier, lists, merge)
 
 Inside the EXIM CRM at **Lead tools** (`/exim/tools`) and **Lists** (`/exim/lists`):

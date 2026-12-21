@@ -21,6 +21,7 @@ import { buildQueries } from './lib/exim/discovery.mjs';
 import * as tools from './lib/exim/tools.mjs';
 import * as toolViews from './exim-tools-views.mjs';
 import { listEximLeads as listLeadsForTools } from './lib/exim/crm.mjs';
+import { registerTradeRoutes } from './trade-routes.mjs';
 
 /** Parse a multipart upload (single "file" field) and optional text fields. */
 async function parseMultipart(req, limit = 5_000_000) {
@@ -630,3 +631,11 @@ function jsonNotFound(res, message) {
 }
 
 export { waitForRun, processRun };
+
+// The Trade Hub add-on is registered as part of the EXIM registration so the
+// original LeadForge route table stays untouched. Callers that only need the
+// EXIM routes are unaffected — the trade routes are additive /trade* paths.
+export function registerEximAndTradeRoutes(router, opts) {
+  registerEximRoutes(router, opts);
+  registerTradeRoutes(router, { sendPage: opts.sendPage });
+}

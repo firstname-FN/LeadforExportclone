@@ -10,6 +10,7 @@ const NAV = [
   ['/exim', 'EXIM CRM'],
   ['/exim/run', 'Buyers run'],
   ['/exim/tools', 'Lead tools'],
+  ['/trade', 'Trade hub'],
   ['/platforms', 'Sources'],
   ['/demo', 'Demo data'],
 ];

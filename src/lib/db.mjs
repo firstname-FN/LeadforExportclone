@@ -237,6 +237,29 @@ CREATE TABLE IF NOT EXISTS exim_carryover (
   updated_at TEXT NOT NULL,
   UNIQUE(user_id, month, segment)
 );
+-- ---------------------------------------------------------------------------
+-- Trade Hub add-on tables (additive; see lib/trade/*). Pins to catalog entries
+-- and saved trade-data lookups. Existing tables are untouched.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS trade_saved (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, entry_id)
+);
+CREATE INDEX IF NOT EXISTS idx_trade_saved_user ON trade_saved(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS trade_lookups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  params_json TEXT,
+  rows_json TEXT NOT NULL,
+  row_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trade_lookups_user ON trade_lookups(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_job ON job_items(job_id, line_no);
 CREATE INDEX IF NOT EXISTS idx_leads_user ON leads(user_id, created_at DESC);
