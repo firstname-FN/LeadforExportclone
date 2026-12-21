@@ -20,6 +20,9 @@ import { INDUSTRIES, REGIONS, TARGET_ROLES, KPI_BENCHMARKS, CRM_STATUSES } from 
 import { buildQueries } from './lib/exim/discovery.mjs';
 import * as tools from './lib/exim/tools.mjs';
 import * as toolViews from './exim-tools-views.mjs';
+import * as bulk from './lib/exim/bulk.mjs';
+import * as bulkViews from './exim-bulk-views.mjs';
+import { searchAssociations, ASSOCIATIONS, ASSOCIATION_BY_ID, associationStats } from './lib/exim/associations.mjs';
 import { listEximLeads as listLeadsForTools } from './lib/exim/crm.mjs';
 import { registerTradeRoutes } from './trade-routes.mjs';
 
@@ -535,6 +538,190 @@ export function registerEximRoutes(router, { sendPage, startRunInBackground }) {
     }
     if (listId && leadIds.length) tools.addLeadsToList(user.id, listId, leadIds);
     redirect(res, listId ? `/exim/lists/${listId}` : '/exim/lists', 303);
+  });
+
+  // =========================================================================
+  // Bulk lead tools + association directories (add-on; see lib/exim/bulk.mjs)
+  // =========================================================================
+
+  // ---------- Pages ----------
+
+  router.get('/exim/tools/bulk', (req, res, { query }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const tab = ['verify', 'find', 'organic', 'usage'].includes(query.get('tab')) ? query.get('tab') : 'verify';
+    withPage(res, 200, bulkViews.eximBulkToolsPage({ user, tab, usage: bulk.toolUsage(user.id) }));
+  });
+
+  router.post('/exim/tools/bulk/verify', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const annotate = String(form.annotate || '') === '1';
+    const verify = await bulk.verifyBulkSafe(String(form.emails || ''));
+    if (!verify.empty && !verify.sample && annotate) {
+      verify.matched = bulk.annotateVerification(user.id, verify.rows.filter((r) => r.status !== 'unknown'));
+    }
+    audit(user.id, 'exim.tools.bulk.verify', { count: verify.summary.total, valid: verify.summary.valid, risky: verify.summary.risky, invalid: verify.summary.invalid, sample: Boolean(verify.sample) });
+    withPage(res, 200, bulkViews.eximBulkToolsPage({ user, tab: 'verify', verify, usage: bulk.toolUsage(user.id) }));
+  });
+
+  router.post('/exim/tools/bulk/find', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const find = await bulk.findBulk(user.id, String(form.rows || ''), {
+      defaultDomain: String(form.defaultDomain || ''),
+      verify: String(form.verify || '') === '1',
+      apply: String(form.apply || '') === '1',
+    });
+    audit(user.id, 'exim.tools.bulk.find', { rows: find.summary.rows, applied: find.summary.applied, valid: find.summary.valid });
+    withPage(res, 200, bulkViews.eximBulkToolsPage({ user, tab: 'find', find, usage: bulk.toolUsage(user.id), defaults: { domain: String(form.defaultDomain || '') } }));
+  });
+
+  router.post('/exim/tools/bulk/organic', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const text = String(form.text || '');
+    const sourceUrl = String(form.sourceUrl || '');
+    const industry = String(form.industry || '');
+    const doImport = String(form.import || '') === '1';
+    const organic = doImport
+      ? bulk.importOrganicLeads(user.id, text, { sourceUrl, industry })
+      : { ...bulk.parseOrganicLeads(text, { sourceUrl, industry }), imported: false, counts: null };
+    withPage(res, 200, bulkViews.eximBulkToolsPage({ user, tab: 'organic', organic, usage: bulk.toolUsage(user.id), defaults: { industry } }));
+  });
+
+  router.post('/exim/tools/bulk/mask', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const emails = bulk.parseEmailList(String(form.emails || '')).emails;
+    const style = String(form.style || 'mask') === 'hint' ? 'hint' : 'mask';
+    const masked = bulk.maskEmails(emails, style).join('\n');
+    withPage(res, 200, bulkViews.eximBulkToolsPage({ user, tab: 'organic', usage: bulk.toolUsage(user.id), defaults: { masked } }));
+  });
+
+  router.get('/exim/directories', (req, res, { query }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const filters = {
+      q: query.get('q') || '',
+      commodity: query.get('commodity') || '',
+      scope: query.get('scope') || '',
+      access: query.get('access') || '',
+    };
+    const entries = searchAssociations(filters);
+    withPage(res, 200, bulkViews.eximDirectoriesPage({ user, entries, filters, stats: associationStats(), allCount: ASSOCIATIONS.length }));
+  });
+
+  router.get('/exim/directories/:id', (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const entry = ASSOCIATION_BY_ID[params.id];
+    if (!entry) return withPage(res, 404, bulkViews.eximDirectoriesPage({ user, entries: ASSOCIATIONS, filters: {}, stats: associationStats(), allCount: ASSOCIATIONS.length }));
+    withPage(res, 200, bulkViews.eximDirectoriesPage({ user, entries: [entry], filters: {}, stats: associationStats(), allCount: ASSOCIATIONS.length }));
+  });
+
+  router.post('/exim/directories/extract', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const entryId = String(form.entry_id || '');
+    const customUrl = String(form.custom_url || '');
+    const maxPages = Math.min(10, Math.max(1, Number(form.max_pages) || 5));
+    const result = await bulk.extractAssociationDirectory(user.id, { entryId, customUrl, maxPages });
+    if (result.error && !result.entry) {
+      return withPage(res, 400, bulkViews.eximDirectoriesPage({ user, entries: searchAssociations({ commodity: String(form.industry || '') }), filters: { commodity: String(form.industry || '') }, result, stats: associationStats(), allCount: ASSOCIATIONS.length }));
+    }
+    // Custom URL extraction: keep the catalog visible with the result banner.
+    const entries = entryId ? ASSOCIATIONS : searchAssociations({ commodity: String(form.industry || '') });
+    withPage(res, 200, bulkViews.eximDirectoriesPage({
+      user, entries, filters: entryId ? {} : { commodity: String(form.industry || '') }, result,
+      stats: associationStats(), allCount: ASSOCIATIONS.length,
+    }));
+  });
+
+  // ---------- Association directory JSON API ----------
+
+  router.get('/api/exim/directories', (req, res, { query }) => {
+    requireUser(req);
+    const entries = searchAssociations({
+      q: query.get('q') || '', commodity: query.get('commodity') || '',
+      scope: query.get('scope') || '', access: query.get('access') || '',
+    });
+    sendJson(res, 200, { ok: true, count: entries.length, directories: entries, stats: associationStats() });
+  });
+
+  router.post('/api/exim/directories/extract', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 500_000).catch(() => ({}));
+    const result = await bulk.extractAssociationDirectory(user.id, {
+      entryId: String(body?.entryId || body?.id || ''),
+      customUrl: String(body?.url || body?.customUrl || ''),
+      maxPages: Math.min(10, Math.max(1, Number(body?.maxPages) || 5)),
+    });
+    if (result.error && !result.entry) return sendJson(res, 400, { ok: false, error: result.error });
+    if (result.error && result.blocked) return sendJson(res, 422, { ok: false, error: result.error, blocked: true, entry: result.entry });
+    sendJson(res, 200, { ok: true, ...result });
+  });
+
+  // ---------- Bulk tools JSON API ----------
+
+  router.post('/api/exim/tools/bulk-verify', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 1_000_000).catch(() => ({}));
+    const input = Array.isArray(body?.emails) ? body.emails.join('\n') : String(body?.emails || body?.text || '');
+    const verify = await bulk.verifyBulkSafe(input, { concurrency: Math.min(12, Math.max(1, Number(body?.concurrency) || 6)) });
+    if (!verify.empty && !verify.sample && body?.annotate) {
+      verify.matched = bulk.annotateVerification(user.id, verify.rows);
+    }
+    audit(user.id, 'exim.tools.bulk.verify', { count: verify.summary.total, valid: verify.summary.valid, sample: Boolean(verify.sample) });
+    sendJson(res, 200, { ok: true, sample: Boolean(verify.sample), count: verify.rows.length, ...verify });
+  });
+
+  router.post('/api/exim/tools/bulk-find', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 1_000_000).catch(() => ({}));
+    const input = Array.isArray(body?.rows) ? body.rows : (body?.rows || body?.text || '');
+    const out = await bulk.findBulk(user.id, input, {
+      defaultDomain: String(body?.defaultDomain || body?.domain || ''),
+      verify: Boolean(body?.verify),
+      apply: Boolean(body?.apply),
+      concurrency: Math.min(10, Math.max(1, Number(body?.concurrency) || 4)),
+    });
+    audit(user.id, 'exim.tools.bulk.find', { rows: out.summary.rows, applied: out.summary.applied });
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.post('/api/exim/tools/organic-leads', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 2_000_000).catch(() => ({}));
+    const text = String(body?.text || '');
+    const opts = { sourceUrl: String(body?.sourceUrl || ''), industry: String(body?.industry || '') };
+    const out = body?.import ? bulk.importOrganicLeads(user.id, text, opts) : { ...bulk.parseOrganicLeads(text, opts), imported: false };
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.post('/api/exim/tools/decode-emails', async (req, res) => {
+    requireUser(req);
+    const body = await readJson(req, 1_000_000).catch(() => ({}));
+    const decoded = bulk.decodeObfuscatedEmails(String(body?.text || ''));
+    sendJson(res, 200, { ok: true, count: decoded.emails.length, emails: decoded.emails });
+  });
+
+  router.post('/api/exim/tools/mask-emails', async (req, res) => {
+    requireUser(req);
+    const body = await readJson(req, 500_000).catch(() => ({}));
+    const emails = Array.isArray(body?.emails) ? body.emails : bulk.parseEmailList(String(body?.emails || body?.text || '')).emails;
+    const style = body?.style === 'hint' ? 'hint' : 'mask';
+    sendJson(res, 200, { ok: true, count: emails.length, masked: bulk.maskEmails(emails, style) });
+  });
+
+  router.get('/api/exim/tools/usage', (req, res) => {
+    const user = requireUser(req);
+    sendJson(res, 200, { ok: true, usage: bulk.toolUsage(user.id) });
   });
 
   // ---------- JSON API ----------

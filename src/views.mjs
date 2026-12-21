@@ -4,16 +4,89 @@ import { escapeHtml as e, safeHref } from './lib/security.mjs';
 import { config } from './config.mjs';
 import { PROVIDERS } from './providers/index.mjs';
 
-const NAV = [
-  ['/dashboard', 'Dashboard'],
-  ['/leads', 'Leads'],
-  ['/exim', 'EXIM CRM'],
-  ['/exim/run', 'Buyers run'],
-  ['/exim/tools', 'Lead tools'],
-  ['/trade', 'Trade hub'],
-  ['/platforms', 'Sources'],
-  ['/demo', 'Demo data'],
+// Navigation is grouped by the user's journey: extract leads → buyer
+// intelligence → trade hub. Every href and label is a route the app already
+// had (nothing renamed, nothing removed); they are only organised into three
+// journey tabs with a step bar underneath. On small screens the tabs fold
+// into a <details> drawer (disclosure works with no JavaScript) that lists
+// every page under the same journey headings, plus the account actions.
+const NAV_GROUPS = [
+  {
+    id: 'leads', label: 'Lead extraction',
+    href: '/dashboard',
+    items: [['/dashboard', 'Dashboard'], ['/leads', 'Leads'], ['/platforms', 'Sources'], ['/demo', 'Demo data']],
+    match: ['/dashboard', '/leads', '/jobs', '/platforms', '/demo'],
+  },
+  {
+    id: 'exim', label: 'Buyer intelligence',
+    href: '/exim',
+    items: [
+      ['/exim', 'EXIM CRM'], ['/exim/leads', 'Buyers'], ['/exim/run', 'Buyers run'], ['/exim/runs', 'Run history'],
+      ['/exim/import', 'Import'], ['/exim/tools', 'Lead tools'], ['/exim/tools/bulk', 'Bulk tools'],
+      ['/exim/directories', 'Directories'], ['/exim/lists', 'Saved lists'], ['/exim/sources', 'Sources & rules'],
+    ],
+    match: ['/exim'],
+  },
+  {
+    id: 'trade', label: 'Trade hub',
+    href: '/trade',
+    items: [
+      ['/trade', 'Overview'], ['/trade/fta', 'FTA & tariffs'], ['/trade/missions', 'Embassies & missions'],
+      ['/trade/directories', 'Directories & associations'], ['/trade/events', 'Events & tenders'], ['/trade/my', 'My saved & lookups'],
+    ],
+    match: ['/trade'],
+  },
 ];
+
+// Hrefs that can own the "current page" marker in the main nav: the three
+// journey entry pages plus /exim/tools (which keeps its own top-level slot in
+// the buyer-intelligence journey, matching the pre-journey behaviour).
+const NAV_RESOLVE = ['/dashboard', '/leads', '/platforms', '/demo', '/exim', '/exim/tools', '/exim/tools/bulk', '/exim/directories', '/trade'];
+
+function journeyFor(active) {
+  if (!active) return null;
+  return NAV_GROUPS.find((g) => g.match.some((m) => active === m || active.startsWith(`${m}/`))) || null;
+}
+
+/** Which link carries aria-current="page" for a given page path. */
+function resolveActive(active) {
+  return NAV_RESOLVE
+    .filter((href) => active === href || active.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0] || active;
+}
+
+// Journey tab: highlighted for any page inside the journey; carries
+// aria-current="page" when it is the page the user is actually on.
+function tabLink(group, activeHref, active) {
+  const inJourney = journeyFor(active)?.id === group.id;
+  const exact = activeHref === group.href;
+  // EXIM sub-pages mark their own step in the journey bar instead, so the tab
+  // itself only carries aria-current on the journey's entry page.
+  return `<a href="${group.href}" class="${inJourney ? 'active' : ''}"${exact ? ' aria-current="page"' : ''}>${e(group.label)}</a>`;
+}
+
+// Step bar under the header for the lead-extraction and buyer-intelligence
+// journeys. The trade hub keeps its own section tabs (.trade-tabs).
+function journeySubnav(active, activeHref) {
+  const journey = journeyFor(active);
+  if (!journey || journey.id === 'trade') return '';
+  return `<nav class="journeybar" aria-label="${e(journey.label)} pages">
+    <span class="journey-label">${e(journey.label)}</span>
+    <div class="journey-links">${journey.items.map(([href, label]) => {
+      const here = activeHref === href || active === href || active.startsWith(`${href}/`);
+      // The journey tab already carries aria-current for the journey's entry
+      // page; every other step carries it here, so exactly one link is current.
+      const current = activeHref === href && href !== journey.href;
+      return `<a href="${href}" class="${here ? 'active' : ''}"${current ? ' aria-current="page"' : ''}>${e(label)}</a>`;
+    }).join('')}</div>
+  </nav>`;
+}
+
+function navLink([href, label], activeHref, extraClass = '') {
+  const on = activeHref === href;
+  const cls = `${extraClass}${on ? ' active' : ''}`.trim();
+  return `<a href="${href}"${cls ? ` class="${cls}"` : ''}${on ? ' aria-current="page"' : ''}>${e(label)}</a>`;
+}
 
 export function breadcrumb(items = []) {
   if (!items.length) return '';
@@ -53,16 +126,31 @@ export function sortLink({ basePath, params = {}, key, label, sort = '', dir = '
 }
 
 export function layout({ title, user, body, active = '', scripts = [] }) {
-  // Longest NAV prefix wins, so sub-pages (/exim/leads, /exim/runs/4) keep
-  // their section highlighted and still expose aria-current="page".
-  const activeHref = NAV
-    .map(([href]) => href)
-    .filter((href) => active === href || active.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0] || active;
+  // Longest NAV prefix wins, so sub-pages (/exim/runs/4) keep their section
+  // highlighted and still expose aria-current="page".
+  const activeHref = resolveActive(active);
   const nav = user ? `
     <nav class="mainnav" aria-label="Main">
-      ${NAV.map(([href, label]) => `<a href="${href}" class="${activeHref === href ? 'active' : ''}"${activeHref === href ? ' aria-current="page"' : ''}>${e(label)}</a>`).join('')}
+      ${NAV_GROUPS.map((g) => tabLink(g, activeHref, active)).join('')}
     </nav>
+    <details class="navdrawer">
+      <summary class="btn ghost small navdrawer-toggle"><span class="ico" aria-hidden="true">☰</span><span>Menu</span></summary>
+      <div class="navdrawer-panel">
+        <nav aria-label="Main (mobile)">
+          ${NAV_GROUPS.map((g) => `<div class="navgroup">
+            <p class="navgroup-label">${e(g.label)}</p>
+            <div class="navgroup-links">${g.items.map((item) => navLink(item, activeHref, 'drawer-link')).join('')}</div>
+          </div>`).join('')}
+        </nav>
+        <div class="navdrawer-account">
+          <span class="who">Signed in as <strong>${e(user.name)}</strong></span>
+          <div class="row gap wrap">
+            ${themeToggle()}
+            <form method="post" action="/logout" class="inline"><button class="btn ghost small" type="submit">Sign out</button></form>
+          </div>
+        </div>
+      </div>
+    </details>
     <div class="usermenu">
       <span class="who">${e(user.name)}</span>
       ${themeToggle()}
@@ -86,13 +174,14 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="topbar">
+  <header class="topbar${user ? ' topbar-app' : ''}">
     <a class="brand" href="${user ? '/dashboard' : '/'}">
       <span class="brand-mark">LF</span>
       <span class="brand-text">Lead<span>Forge</span></span>
     </a>
     ${nav}
   </header>
+  ${user ? journeySubnav(active, activeHref) : ''}
   <main id="main" class="page ${active === '/login' || active === '/register' ? 'auth-page' : ''}" tabindex="-1">
     ${body}
   </main>

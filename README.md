@@ -390,6 +390,77 @@ Inside the EXIM CRM at **Lead tools** (`/exim/tools`) and **Lists** (`/exim/list
 Everything is free and local; there is no third-party key, no credit system, no
 login to another service.
 
+## Bulk lead tools + association directories
+
+Inside the buyer-intelligence journey: **Bulk tools** (`/exim/tools/bulk`) and
+**Directories** (`/exim/directories`).
+
+### Bulk tools (`/exim/tools/bulk?tab=verify|find|organic|usage`)
+
+- **Bulk verify** — paste any list of addresses (one per line, CSV cells, or
+  obfuscated forms such as `sales [at] example [dot] com`). Each address is
+  checked via public DNS only (MX with A-record fallback, wildcard-MX
+  catch-all detection). No email is sent and no SMTP handshake is performed.
+  Optional "annotate CRM" writes the result as metadata on matching buyers
+  without overwriting any field. When the sandbox has no DNS, a clearly
+  labelled **sample** result set is shown instead of misreporting everything as
+  invalid.
+- **Bulk find** — paste `Full Name, company-domain` rows (CSV, tabs, pipes, or
+  one name + a default domain) → ranked candidate addresses per person.
+  Pattern inference uses *named* colleagues already in the CRM only (generic
+  `info@`/`sales@` mailboxes are ignored). Optional DNS verification, optional
+  one-click fill of the missing email on matching CRM leads.
+- **Obfuscated / organic leads** — paste a contact page, member list, mail
+  signature, CSV snippet or HTML source; obfuscated addresses (`[at]`, `(at)`,
+  ` at `, full-width/HTML entities) are decoded and the original string is
+  stored as `decoded_from` evidence. Rows with an email/phone go through the
+  standard admission gate; website-only rows become enrichment seeds; blocks
+  with neither are skipped. Preview first or import directly.
+- **Mask / re-obfuscate** — `r***@acmeexports.com` for safe sharing, or
+  re-wrap `rohan.mehta [at] acmeexports [dot] com`.
+- **Usage** — per-account roll-up of these actions from `audit_log` (local
+  only; no third-party analytics).
+
+### Association directories (`/exim/directories`)
+
+A curated catalog of **23** public, product/association-specific directories
+spanning every exporting commodity (rice, pulses, red chilli, spices, guar gum,
+tea/coffee, marbles, insulated wires, nuts/bolts, barriers, towels/bedsheets,
+T-shirts/carpets) — APEDA Exporter's Directory, FIEO, Spices Board trader
+directory, USA Rice, Pulses UK, Dubai Chamber, etc.
+
+- Each entry is labelled with its access model (`public-search`,
+  `public-table`, `public-list`, or `members-only`). **Members-only directories
+  such as ASTA are never fetched**: extraction returns a clear blocked message
+  and suggests the public contact page instead.
+- **Extract** fetches the entry page plus a few same-origin directory-looking
+  links (robots.txt-respecting via `lib/fetch.mjs`), parses list/table/card/
+  JSON-LD layouts, decodes obfuscated addresses, and runs rows through the
+  admission gate. In an offline sandbox where nothing can be fetched, a bundled
+  sample member list is shown, clearly labelled as sample and never imported.
+- Custom public URL extraction is also supported (paste any public member list).
+
+### API
+
+- `GET /api/exim/directories?q=&commodity=&scope=&access=`
+- `POST /api/exim/directories/extract` (`{entryId | url, maxPages}`; 422 for
+  members-only)
+- `POST /api/exim/tools/bulk-verify`, `POST /api/exim/tools/bulk-find`
+- `POST /api/exim/tools/organic-leads` (`{text, import, sourceUrl, industry}`)
+- `POST /api/exim/tools/decode-emails`, `POST /api/exim/tools/mask-emails`
+- `GET /api/exim/tools/usage`
+
+### Navigation and cookie-less sessions
+
+- The header is organised by **user journey** (Lead extraction → Buyer
+  intelligence → Trade hub) with a step bar per journey; on small screens the
+  tabs fold into a native `<details>` drawer that lists every page under the
+  same headings (no JavaScript required, no dead items).
+- Embedded previews without third-party cookies keep their session: links and
+  redirect `Location` targets are rewritten with the session token, query
+  separators are never mangled (`&amp;` → `&` before re-escaping), and an
+  existing token is not duplicated.
+
 ## Design system
 
 The interface is a small, dependency-free system documented in
@@ -425,7 +496,7 @@ hex outside `:root`, focus ring, skip link, filter chips, scoped headers).
 ## Project layout
 
 ```
-src/            server, views, views for EXIM, routes, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo)
+src/            server, views, views for EXIM, routes, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo, tools, associations, bulk)
 public/         styles.css (design tokens + light/dark components), app.js, exim.js, theme.js, confirm.js (vanilla client)
 fixtures/       26 offline demo payloads across all provider shapes + EXIM fixtures
 test/           node:test suites — extract, export, api, exim, ui (boots real server, temp SQLite)

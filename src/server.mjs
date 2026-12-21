@@ -7,7 +7,7 @@ import {
 import {
   currentUser, requireUser, requirePageUser, wantsHtml, setSessionCookie, clearSessionCookie,
   createSession, destroySession, registerUser, loginUser, throttleKey, isThrottled, recordFailure, clearFailures,
-  isEmbedded, isSecureRequest, resolveAuth, withSessionParam, withSessionParamInHtml,
+  isEmbedded, isSecureRequest, resolveAuth, withSessionParam, withSessionParamInHtml, withSessionParamIfMissing,
 } from './lib/auth.mjs';
 import {
   createJob, createJobFromFile, listJobs, getJob, deleteJob, listLeads, countLeads, getLead, deleteLead,
@@ -435,8 +435,39 @@ function notFound(req, res) {
   }));
 }
 
+/**
+ * Cookie-less preview sessions (iframe that blocks third-party cookies):
+ * a form POST is followed by a 303 redirect. The browser will not send the
+ * cookie, so unless the redirect target carries ?st= the next page bounces
+ * back to /login. Wrapping writeHead keeps every redirect (existing and
+ * add-on routes) working without touching individual handlers.
+ */
+function withSessionTokenOnRedirect(res) {
+  const original = res.writeHead;
+  res.writeHead = function (status, ...args) {
+    try {
+      if (status >= 300 && status < 400) {
+        const auth = res.locals?.auth;
+        if (auth?.token && auth.source && auth.source !== 'cookie') {
+          // writeHead(status, headers) | writeHead(status, statusMessage, headers)
+          for (let i = args.length - 1; i >= 0; i--) {
+            const h = args[i];
+            if (h && typeof h === 'object' && typeof h.location === 'string') {
+              const fixed = withSessionParamIfMissing(h.location, auth.token);
+              if (fixed !== h.location) args[i] = { ...h, location: fixed };
+              break;
+            }
+          }
+        }
+      }
+    } catch { /* never let a header rewrite break a response */ }
+    return original.call(this, status, ...args);
+  };
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  withSessionTokenOnRedirect(res);
   // Basic security headers (CSP allows no third-party scripts at all)
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'same-origin');

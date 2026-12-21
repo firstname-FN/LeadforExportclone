@@ -63,6 +63,8 @@ export function eximToolsPage({ user, lists = [], result = null, merged = null }
       </div>
       <div class="row gap wrap">
         <a class="btn ghost small" href="/exim/lists">Saved lists</a>
+        <a class="btn ghost small" href="/exim/tools/bulk">Bulk tools</a>
+        <a class="btn ghost small" href="/exim/directories">Association directories</a>
         <a class="btn ghost small" href="/exim/leads">Back to buyers</a>
       </div>
     </section>

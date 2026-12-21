@@ -469,6 +469,8 @@ table.kv th, table.kv td { padding: .4rem .3rem; border-bottom: 1px dashed var(-
 .source-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4) 1.1rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: var(--space-2); }
 .source-card p { font-size: var(--text-base); color: var(--text-soft); }
 .source-card .tags { display: flex; flex-wrap: wrap; gap: .15rem; }
+.trade-card { display: flex; flex-direction: column; gap: .45rem; }
+.trade-meta { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .fixture-row { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .2rem; }
 
 /* Skeletons (loading state that preserves layout) */
@@ -490,6 +492,72 @@ table.kv th, table.kv td { padding: .4rem .3rem; border-bottom: 1px dashed var(-
 .center { text-align: center; }
 .clip { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- 5b. Journey navigation (top bar + drawer + sub-bar) ---------- */
+.navdrawer { display: none; position: static; }
+.navdrawer > summary { list-style: none; cursor: pointer; }
+.navdrawer > summary::-webkit-details-marker { display: none; }
+.navdrawer-toggle { gap: .35rem; border: 1px solid var(--border); }
+.navdrawer-toggle .ico { font-size: 1.05rem; line-height: 1; }
+.navdrawer[open] > summary { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary-dark); }
+.navdrawer-panel {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 30;
+  display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+  max-height: calc(100vh - var(--topbar-h)); overflow-y: auto;
+}
+.navgroup { display: flex; flex-direction: column; gap: .3rem; padding-bottom: var(--space-3); border-bottom: 1px dashed var(--border); }
+.navgroup:last-child { border-bottom: 0; padding-bottom: 0; }
+.navgroup-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 0 0 .1rem; }
+.navgroup-links { display: flex; flex-direction: column; }
+.navgroup-links a { padding: .55rem .6rem; border-radius: 8px; color: var(--text-soft); font-weight: 550; font-size: var(--text-md); min-height: 40px; display: flex; align-items: center; }
+.navgroup-links a:hover { background: var(--surface-2); text-decoration: none; }
+.navgroup-links a.active { background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+.navdrawer-account { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-soft); }
+.journeybar {
+  display: flex; align-items: center; gap: var(--space-3);
+  max-width: var(--container); width: 100%; margin: 0 auto;
+  padding: .45rem var(--space-6);
+  font-size: var(--text-sm); color: var(--muted);
+  overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.journey-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.journey-links { display: flex; align-items: center; gap: .15rem; flex-wrap: nowrap; }
+.journey-links a { padding: .3rem .6rem; border-radius: 8px; color: var(--text-soft); font-weight: 550; white-space: nowrap; min-height: 30px; display: inline-flex; align-items: center; }
+.journey-links a:hover { background: var(--surface-2); text-decoration: none; }
+.journey-links a.active { background: var(--primary-soft); color: var(--primary-dark); font-weight: 650; }
+
+@media (min-width: 1025px) {
+  .navdrawer { display: none; }
+}
+@media (max-width: 1024px) {
+  .mainnav { display: none; }
+  .navdrawer { display: block; }
+  .usermenu .who { display: none; }
+  .journeybar { padding: .4rem .9rem; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: .6rem .9rem; gap: .5rem; flex-wrap: nowrap; }
+  /* Signed-in header keeps only brand + Menu; account actions live in the drawer. */
+  .topbar-app .usermenu { display: none; }
+  .navdrawer { margin-left: auto; }
+  .navdrawer-panel { padding: var(--space-3) var(--space-4) var(--space-5); }
+  .navgroup-links a { font-size: var(--text-base); }
+  .journey-label { display: none; }
+  .journey-links { gap: .1rem; }
+  .journey-links a { padding: .32rem .55rem; font-size: var(--text-sm); min-height: 34px; }
+}
+
+/* ---------- 5c. Tabs, disclosures, compact strips (add-on tools) ---------- */
+.trade-tabs { overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.trade-tabs .chips { flex-wrap: nowrap; }
+.trade-tabs .chip { white-space: nowrap; min-height: 32px; display: inline-flex; align-items: center; }
+.trade-tabs .chip.active { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary-border); font-weight: 650; }
+.disclosure { font-size: var(--text-sm); }
+.disclosure > summary { cursor: pointer; color: var(--primary-dark); font-weight: 600; padding: .2rem 0; min-height: 28px; }
+.disclosure[open] > summary { margin-bottom: .4rem; }
 
 /* ---------- 6. EXIM Buyer Intelligence + CRM add-on ---------- */
 .exim-table td { vertical-align: top; }
@@ -534,11 +602,20 @@ dialog.confirm .dialog-actions { display: flex; justify-content: flex-end; gap: 
 /* ---------- 7. Responsive ---------- */
 @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
 @media (max-width: 640px) {
-  .topbar { padding: .6rem .9rem; gap: .6rem; flex-wrap: wrap; }
-  .mainnav { order: 3; width: 100%; overflow-x: auto; }
   .page { padding: var(--space-4) .9rem 2.5rem; }
   .kv { grid-template-columns: 1fr; gap: .1rem; }
   table.data th { position: static; }
+  .filter-bar input[type=search], .filter-row input[type=search] { min-width: 0; width: 100%; }
+  .filter-bar select, .filter-row select { min-width: 0; flex: 1 1 140px; }
+  .page-head { align-items: flex-start; }
+  .stat-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); }
+  .stat-grid.compact .stat .num { font-size: 1.25rem; }
+  .stat { padding: .7rem .85rem; }
+  .panel { padding: 1rem .95rem; }
+  .btn { white-space: normal; text-align: center; }
+  .row.wrap.gap > .stack { flex-basis: 100%; }
+  .mini-list li { flex-wrap: wrap; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
 }
 
 /* ---------- 8. Motion & print ---------- */

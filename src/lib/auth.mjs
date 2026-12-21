@@ -173,6 +173,19 @@ export function withSessionParam(path, token) {
 }
 
 /**
+ * Append ?st=<token> to a same-origin path only when it does not already carry
+ * one. Used when a cookie-less session is bounced through a redirect after a
+ * form POST (e.g. "Create list" → 303 /exim/lists/4): without it the next
+ * request has no cookie and no token, so the user lands back on /login.
+ */
+export function withSessionParamIfMissing(path, token) {
+  const p = String(path || '');
+  if (!token || !p.startsWith('/') || p.startsWith('//')) return p;
+  if (/[?&]st=/.test(p)) return p;
+  return withSessionParam(p, token);
+}
+
+/**
  * Rewrite server-rendered HTML so that a cookie-less session keeps working:
  *  - exposes the token via <meta name="lf-session"> (read by public/app.js)
  *  - appends ?st=<token> to internal links and form actions
@@ -193,7 +206,11 @@ export function withSessionParamInHtml(html, token) {
     if (!path.startsWith('/') || path.startsWith('//')) return path;
     if (/^\/(styles\.css|app\.js|favicon)/.test(path)) return path;
     try {
-      const u = new URL(path, 'http://local.invalid');
+      // Hrefs are rendered HTML-escaped, so query separators arrive as `&amp;`.
+      // Decode them before parsing or every later parameter is swallowed into
+      // the previous value (`?sort=name&amp;dir=desc` → sort="name&amp;dir=desc").
+      const decoded = path.replace(/&amp;/g, '&');
+      const u = new URL(decoded, 'http://local.invalid');
       if (u.searchParams.get('st') === safeToken) return path;
       u.searchParams.set('st', safeToken);
       return `${u.pathname}?${u.searchParams.toString().replace(/&/g, '&amp;')}`;

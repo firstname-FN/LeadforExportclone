@@ -268,6 +268,7 @@ function sectionPage({ user, section, entries, q = '', savedIds, stats }) {
         <p class="muted">${e(blurb)}</p>
       </div>
       <div class="row gap wrap">
+        ${section.id === 'directories' ? '<a class="btn primary small" href="/exim/directories">Extract leads from directories</a>' : ''}
         <a class="btn ghost small" href="/exim/tools">Find email</a>
         <a class="btn ghost small" href="/exim/leads">Buyers CRM</a>
       </div>
