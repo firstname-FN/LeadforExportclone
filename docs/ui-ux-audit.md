@@ -57,8 +57,35 @@ Sources consulted for the pattern choices:
    `@media (min-width: 900px) and (max-width: 1024px)`: the journey tabs return (`display: flex`) and the drawer toggle hides, since the tabs + brand + icon-sized account actions fit that band. Below 900px the drawer takes over.
 4. `@media (max-width: 640px)`: the whole stacked-card block for `table.data[data-stack="1"]` — cards with `td::before { content: attr(data-label) }`, the header row turned into a compact control strip (or clipped-but-present when it has no controls), and `display: block` on table sections paired with explicit roles.
 5. `.journeybar` gains `scroll-snap-type: x proximity`, `overscroll-behavior-x: contain`, a right-edge fade, and 34px step targets (44px at ≤640px).
-6. Every grid track is capped by `min(100%, Npx)` (`.stat-grid`, `.features`, `.source-grid`, `.checks`, and the ≤640px stat grid).
+6. Grid tracks never force a floor wider than the viewport (`min(100%, Npx)` was the earlier cap; card grids are now fixed equal tracks, see §3.1).
 7. New `.demo-group` / `.demo-grid` / `.demo-card` grid for the demo page.
+
+### 3.1 Card-grid pass (even rows, equal heights, flush right edges)
+
+The first pass capped auto-fit tracks but still let `repeat(auto-fit, …)` stretch a
+lone trailing card to full width and left rows ragged at intermediate widths.
+Card grids now use a **fixed number of equal tracks** (`repeat(N, minmax(0, 1fr))`)
+per breakpoint, with count-aware `:has()` rules so the track count matches the
+cards actually rendered:
+
+| Grid | ≥1025px | ≤1024px | ≤760px | ≤640px |
+|---|---|---|---|---|
+| `.features` (home) | 4 (3 or 2 cards match the count) | 2, last odd card spans | — | 1 |
+| `.stat-grid` | 4; 5 cards → one 5-up row, 3/6 → 3-up, 2 → 2-up | 2, last odd card spans | — | 2, last odd card spans |
+| `.source-grid` (sources / directories / trade / connections) | 3; trailing 2 cards span 2 tracks, trailing 1 spans the row; 2, 4, 10 cards → 2 columns | 2, last odd card spans | — | 1 |
+| `.choice-grid` (providers) | 3 (4 cards → 2×2) | 2 | — | 1 |
+| `.demo-grid` | 4; 10 → 5×2, 14 → 4 cols with the last two cards spanning 2 tracks each, 3 → 3-up | 2, last odd card spans | — | 1 |
+| `.connector-steps ol` | 3 | 3 | 1 | 1 |
+
+Card boxes stretch to their row (`height: 100%`, `min-width: 0` so a long word can
+never widen a column), the last block inside a `.source-card` is pinned with
+`margin-top: auto` so action rows line up across a row, and `.connector-card`
+actions form an even 2×2 button grid. `.two-col` is now `repeat(2, minmax(0, 1fr))`
+with `align-items: stretch` so paired panels are identical width and height, and
+stacks to one column at ≤900px. `.checks` stays an `auto-fill` grid (labels, not
+cards). The Connections block no longer redefines shared utilities (`.mini-list`,
+`.error-cell`, `.tiny`, `.center`, `.field-label`, `.hint`) — those rules were
+duplicated globally in the previous pass and broke list layouts elsewhere.
 
 ### Server (`src/lib/tables.mjs`, new)
 

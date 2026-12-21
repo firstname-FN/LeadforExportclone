@@ -409,3 +409,45 @@ test('responsive: grids never overflow a narrow viewport and the topbar collapse
   assert.match(css, /@media \(max-width: 1024px\)[\s\S]*\.topbar-app \.usermenu \{ display: none; \}/, 'account actions move into the drawer before the tabs and buttons collide');
   assert.match(css, /\.journeybar \{[^}]*scroll-snap-type: x proximity/, 'the step bar snaps each step into view');
 });
+
+test('layout: card grids use equal tracks that divide the cards evenly and push actions to the bottom', async () => {
+  // Every card grid declares a fixed, equal track count (no auto-fit auto-stretch
+  // that turns the last card into a full-width banner).
+  assert.match(css, /\.features \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/, 'features are four equal columns');
+  assert.match(css, /\.stat-grid \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/, 'stats are four equal columns');
+  assert.match(css, /\.source-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, 'cards are three equal columns');
+  assert.match(css, /\.stat-grid > \*, \.source-grid > \*, \.choice-grid > \*, \.features > \*, \.demo-grid > \*, \.connector-steps li \{ min-width: 0; \}/, 'grid items may shrink so a long word can never widen a column');
+  assert.doesNotMatch(css, /\.stat-grid \{[^}]*auto-fit/, 'stats no longer stretch a lone card');
+  assert.doesNotMatch(css, /\.source-grid \{[^}]*auto-fit/, 'sources no longer stretch a lone card');
+
+  // Count-aware column counts + trailing spans make every row end flush.
+  assert.match(css, /\.stat-grid:has\(> :nth-child\(5\):last-child\) \{ grid-template-columns: repeat\(5, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /\.source-grid > :last-child:nth-child\(3n \+ 2\):not\(:only-child\) \{ grid-column: span 2; \}/);
+  assert.match(css, /\.source-grid > :last-child:nth-child\(3n \+ 1\):not\(:only-child\) \{ grid-column: 1 \/ -1; \}/);
+  assert.match(css, /\.demo-grid:has\(> :nth-child\(14\):last-child\) > :nth-last-child\(-n \+ 2\) \{ grid-column: span 2; \}/);
+
+  // Cards are equal height and their action row sits at the bottom edge.
+  assert.match(css, /\.source-card \{[^}]*height: 100%; \}/);
+  assert.match(css, /\.source-card > :last-child \{ margin-top: auto; \}/);
+  assert.match(css, /\.stat \{[^}]*height: 100%;/);
+  assert.match(css, /\.feature \{[^}]*height: 100%;/);
+  assert.match(css, /\.connector-card \.row\.gap\.wrap \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, 'connection card buttons form an even 2×2 grid');
+
+  // Paired panels are equal columns and equal height; they stack below 900px.
+  assert.match(css, /\.two-col \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: var\(--space-4\); align-items: stretch; \}/);
+  assert.match(css, /@media \(max-width: 900px\) \{ \.two-col \{ grid-template-columns: minmax\(0, 1fr\); \} \}/);
+
+  // The connector block must not redefine shared utilities globally.
+  assert.equal((css.match(/^\.tiny \{ font-size/gm) || []).length, 1, 'one .tiny utility');
+  assert.equal((css.match(/^\.center \{ text-align/gm) || []).length, 1, 'one .center utility');
+  assert.equal((css.match(/^\.mini-list \{/gm) || []).length, 1, 'one .mini-list component');
+  assert.equal((css.match(/^\.error-cell \{/gm) || []).length, 1, 'one .error-cell component');
+
+  // Rendered markup: the grids that appear on real pages carry the expected card counts.
+  const home = await req('GET', '/');
+  const features = (home.text.match(/<article class="feature">/g) || []).length;
+  assert.equal(features, 4, 'four feature cards sit in a 4-column row');
+  const exim = await req('GET', '/exim/leads');
+  const stats = (exim.text.match(/<div class="stat"><span class="num">/g) || []).length;
+  assert.equal(stats, 5, 'five stat cards become one five-up row');
+});
