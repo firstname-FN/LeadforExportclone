@@ -2,6 +2,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public');
@@ -139,7 +140,7 @@ export class Router {
   }
 }
 
-export function serveStatic(req, res, pathname) {
+export function serveStatic(req, res, pathname, { search = '' } = {}) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/') rel = '/index.html';
   const filePath = path.resolve(PUBLIC_DIR, '.' + rel);
@@ -156,12 +157,22 @@ export function serveStatic(req, res, pathname) {
   if (!stat.isFile()) return false;
   const ext = path.extname(filePath).toLowerCase();
   const data = fs.readFileSync(filePath);
-  res.writeHead(200, {
+  const etag = '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 16) + '"';
+  // Versioned URLs (`?v=<content hash>`) can be cached aggressively; unversioned
+  // ones must revalidate so a new deploy is picked up immediately.
+  const versioned = /[?&]v=/.test(search);
+  const headers = {
     'content-type': MIME[ext] || 'application/octet-stream',
-    'content-length': data.length,
-    'cache-control': ext === '.html' ? 'no-store' : 'public, max-age=300',
+    'cache-control': ext === '.html' || !versioned ? 'no-cache' : 'public, max-age=31536000, immutable',
+    etag,
     'x-content-type-options': 'nosniff',
-  });
+  };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return true;
+  }
+  res.writeHead(200, { ...headers, 'content-length': data.length });
   res.end(data);
   return true;
 }

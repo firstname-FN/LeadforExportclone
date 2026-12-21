@@ -193,15 +193,15 @@
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const rows = leads.map((l) => `
         <tr>
-          <td><a href="${esc(withToken(`/leads/${l.id}`))}"><strong>${esc(l.name || '—')}</strong></a></td>
-          <td>${esc(l.title || '—')}</td>
-          <td>${esc(l.company || '—')}</td>
-          <td>${l.email ? `<span class="mono">${esc(l.email)}</span>` : '—'}</td>
-          <td class="mono">${esc(l.phone || '—')}</td>
-          <td>${l.linkedin ? `<a href="${esc(l.linkedin)}" target="_blank" rel="noopener noreferrer">profile ↗</a>` : '—'}</td>
-          <td><span class="pill">${esc(l.platform || '')}</span></td>
+          <td data-label="Name"><a href="${esc(withToken(`/leads/${l.id}`))}"><strong>${esc(l.name || '—')}</strong></a></td>
+          <td data-label="Title">${esc(l.title || '—')}</td>
+          <td data-label="Company">${esc(l.company || '—')}</td>
+          <td data-label="Email">${l.email ? `<span class="mono">${esc(l.email)}</span>` : '—'}</td>
+          <td data-label="Phone" class="mono">${esc(l.phone || '—')}</td>
+          <td data-label="LinkedIn">${l.linkedin ? `<a href="${esc(l.linkedin)}" target="_blank" rel="noopener noreferrer">profile ↗</a>` : '—'}</td>
+          <td data-label="Source"><span class="pill">${esc(l.platform || '')}</span></td>
         </tr>`).join('');
-      return `<div class="table-wrap"><table class="data compact">
+      return `<div class="table-wrap stackable" role="region" aria-label="Extracted leads — scroll horizontally for more columns" tabindex="0"><table class="data compact" data-stack="1">
         <thead><tr><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Company</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">LinkedIn</th><th scope="col">Source</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`;
     }
@@ -225,17 +225,17 @@
         const rows = data.jobs.map((j) => {
           const cls = j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'bad' : j.status === 'partial' ? 'warn' : 'live';
           return `<tr>
-            <td><a href="${esc(withToken(`/jobs/${j.id}`))}"><strong>#${j.id} ${esc(j.name)}</strong></a></td>
-            <td><span class="status-badge ${cls}">${esc(j.status)}</span></td>
-            <td>${j.completed}/${j.total}</td>
-            <td>${j.failed}</td>
-            <td>${j.lead_count}</td>
-            <td class="mono small">${esc((j.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+            <td data-label="Job"><a href="${esc(withToken(`/jobs/${j.id}`))}"><strong>#${j.id} ${esc(j.name)}</strong></a></td>
+            <td data-label="Status"><span class="status-badge ${cls}">${esc(j.status)}</span></td>
+            <td data-label="Done">${j.completed}/${j.total}</td>
+            <td data-label="Failed">${j.failed}</td>
+            <td data-label="Leads">${j.lead_count}</td>
+            <td data-label="Created" class="mono small">${esc((j.created_at || '').slice(0, 19).replace('T', ' '))}</td>
             <td><a class="link" href="${esc(withToken(`/api/export?format=csv&job_id=${j.id}`))}">CSV</a> · <button class="chip-btn" data-delete-job="${j.id}">Delete</button></td>
           </tr>`;
         }).join('');
-        jobsTable.innerHTML = `<div class="table-wrap"><table class="data compact">
-          <thead><tr><th>Job</th><th>Status</th><th>Done</th><th>Failed</th><th>Leads</th><th>Created</th><th></th></tr></thead>
+        jobsTable.innerHTML = `<div class="table-wrap stackable" role="region" aria-label="Extraction jobs — scroll horizontally for more columns" tabindex="0"><table class="data compact" data-stack="1">
+          <thead><tr><th scope="col">Job</th><th scope="col">Status</th><th scope="col">Done</th><th scope="col">Failed</th><th scope="col">Leads</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>${rows}</tbody></table></div>`;
         $$('[data-delete-job]', jobsTable).forEach((btn) => {
           btn.addEventListener('click', async () => {

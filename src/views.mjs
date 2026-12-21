@@ -2,6 +2,7 @@
 
 import { escapeHtml as e, safeHref } from './lib/security.mjs';
 import { config } from './config.mjs';
+import { assetUrl } from './lib/assets.mjs';
 import { PROVIDERS } from './providers/index.mjs';
 
 // Navigation is grouped by the user's journey: extract leads → buyer
@@ -168,8 +169,8 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${e(title)} · LeadForge</title>
-  <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/styles.css">
+  <script src="${assetUrl('/theme.js')}"></script>
+  <link rel="stylesheet" href="${assetUrl('/styles.css')}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 22V10h9v3h-6v6h5v3H9zm11 0V10h3v9h4v3h-7z' fill='white'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -189,7 +190,7 @@ export function layout({ title, user, body, active = '', scripts = [] }) {
     <span>LeadForge ${e(config.version)} — universal lead extractor. Free &amp; unlimited: no payment, no credits, no subscriptions.</span>
     <span class="muted">Only extract data you are authorized to access, and respect each site's terms and robots.txt.</span>
   </footer>
-  ${scripts.map((src) => `<script src="${e(src)}" defer></script>`).join('\n')}
+  ${scripts.map((src) => `<script src="${e(assetUrl(src))}" defer></script>`).join('\n')}
 </body>
 </html>`;
 }
@@ -686,31 +687,90 @@ export function platformsPage({ user, providers }) {
   return layout({ title: 'Sources', user, body, active: '/platforms', scripts: ['/app.js'] });
 }
 
+// One card per bundled fixture file: aliases such as `demo://apollo` and
+// `demo://apollo-contacts` are the same payload, so only the canonical key is
+// listed (the file stem when that key exists, otherwise the first alias).
+export function canonicalFixtures(fixtures = []) {
+  const byFile = new Map();
+  for (const f of fixtures) {
+    const stem = String(f.file || '').replace(/\.[a-z0-9]+$/i, '');
+    const current = byFile.get(f.file);
+    if (!current || f.key === stem || (current.key !== stem && f.key.length > current.key.length)) {
+      byFile.set(f.file, f);
+    }
+  }
+  return [...byFile.values()];
+}
+
+const FIXTURE_GROUPS = [
+  { id: 'api', label: 'JSON API payloads', match: (k) => k === 'JSON API' },
+  { id: 'html', label: 'HTML pages', match: (k) => k === 'HTML page' },
+  { id: 'files', label: 'Files (CSV · vCard · sitemap)', match: (k) => !['JSON API', 'HTML page'].includes(k) },
+];
+
 export function demoPage({ user, fixtures }) {
+  const unique = canonicalFixtures(fixtures);
+  const counts = Object.fromEntries(FIXTURE_GROUPS.map((g) => [g.id, unique.filter((f) => g.match(f.kind)).length]));
+  const runOrSignIn = (f) => user
+    ? `<button class="btn primary small" type="button" data-run-demo="demo://${e(f.key)}">Run extraction</button>`
+    : `<a class="btn ghost small" href="/login?next=${encodeURIComponent('/demo')}">Sign in to run</a>`;
+
+  const groups = FIXTURE_GROUPS.map((g) => {
+    const list = unique.filter((f) => g.match(f.kind));
+    if (!list.length) return '';
+    return `
+      <section class="demo-group" aria-labelledby="demo-${g.id}">
+        <div class="panel-head">
+          <h2 id="demo-${g.id}">${e(g.label)}</h2>
+          <span class="pill">${list.length} fixture${list.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="demo-grid">
+          ${list.map((f) => `<article class="demo-card">
+            <div class="trade-meta">
+              <span class="pill">${e(f.kind)}</span>
+            </div>
+            <h3 class="demo-card-title">${e(f.key)}</h3>
+            <p class="demo-input mono tiny"><code>demo://${e(f.key)}</code></p>
+            <div class="demo-card-actions">${runOrSignIn(f)}</div>
+          </article>`).join('')}
+        </div>
+      </section>`;
+  }).join('');
+
   const body = `
     <section class="page-head">
       <div>
         <h1>Demo data</h1>
-        <p class="muted">Bundled fixtures that mirror real provider payloads (Apollo, Hunter, Snov, Lusha, Prospeo, Outscraper, Volza, Dollar Business, LinkedIn, Crunchbase, ZoomInfo, RocketReach, GitHub, directories, company sites, CSV, vCard). No network needed.</p>
+        <p class="muted">Bundled offline fixtures that mirror real provider payloads — Apollo, Hunter, Snov, Lusha, Prospeo, Outscraper, Volza, Dollar Business, LinkedIn, Crunchbase, ZoomInfo, RocketReach, GitHub, directories, company sites, CSV, vCard. No network needed.</p>
       </div>
       ${user ? '' : `<a class="btn primary" href="/login?next=/demo">Sign in to run demos</a>`}
     </section>
-    <section class="panel">
+
+    <section class="stat-grid compact" aria-label="Fixture counts">
+      ${FIXTURE_GROUPS.map((g) => `<div class="stat"><span class="num">${counts[g.id] || 0}</span><span class="lbl">${e(g.label)}</span></div>`).join('')}
+      <div class="stat"><span class="num">${unique.length}</span><span class="lbl">Fixtures in total</span></div>
+    </section>
+
+    ${groups}
+
+    <details class="disclosure panel">
+      <summary>Show the raw fixture table</summary>
       <div class="table-wrap">
         <table class="data compact">
           <thead><tr><th scope="col">Fixture</th><th scope="col">Input</th><th scope="col">Type</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
-            ${fixtures.map((f) => `<tr>
+            ${unique.map((f) => `<tr>
               <td><strong>${e(f.key)}</strong></td>
               <td class="mono">demo://${e(f.key)}</td>
               <td><span class="pill">${e(f.kind)}</span></td>
-              <td>${user ? `<button class="btn small" data-run-demo="demo://${e(f.key)}">Run extraction</button>` : ''}</td>
+              <td>${user ? `<button class="btn small" type="button" data-run-demo="demo://${e(f.key)}">Run extraction</button>` : '—'}</td>
             </tr>`).join('')}
           </tbody>
         </table>
       </div>
-      <div id="extract-status" class="status-line" aria-live="polite"></div>
-    </section>
+    </details>
+    <div id="extract-status" class="status-line" aria-live="polite"></div>
+    <p class="muted small center">Demo buttons run the full pipeline on bundled offline fixtures and store the leads in your account.</p>
   `;
   return layout({ title: 'Demo data', user, body, active: '/demo', scripts: ['/app.js'] });
 }

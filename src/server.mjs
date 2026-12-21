@@ -18,6 +18,7 @@ import { FetchError } from './lib/fetch.mjs';
 import { toCsv, toJsonExport, buildColumns, exportFilename } from './lib/export.mjs';
 import { providerSummary, PROVIDERS } from './providers/index.mjs';
 import { listFixtures } from './lib/fetch.mjs';
+import { annotateTables } from './lib/tables.mjs';
 import * as views from './views.mjs';
 import { registerEximRoutes, registerEximAndTradeRoutes } from './exim-routes.mjs';
 import { processRun } from './lib/exim/runs.mjs';
@@ -39,13 +40,22 @@ function jsonError(res, status, message, code) {
  * the client script are rewritten to carry the session token so navigation
  * keeps working even when the browser blocks third-party cookies.
  */
-function sendPage(res, status, html) {
-  const auth = res.locals?.auth;
-  let out = html;
+function decorateHtml(html, auth) {
+  let out = annotateTables(html);
   if (auth?.token && auth.source && auth.source !== 'cookie') {
     out = withSessionParamInHtml(out, auth.token);
   }
-  sendHtml(res, status, out);
+  return out;
+}
+
+function sendPage(res, status, html) {
+  sendHtml(res, status, decorateHtml(html, res.locals?.auth));
+}
+
+// Auth and error pages render through the same decorator so every HTML
+// response gets identical table semantics and asset revisions.
+function sendAuthPage(res, status, html) {
+  sendHtml(res, status, decorateHtml(html, res.locals?.auth));
 }
 
 // ---------- Public pages ----------
@@ -58,12 +68,13 @@ router.get('/', (req, res) => {
 
 router.get('/login', (req, res, { query }) => {
   const auth = resolveAuth(req);
+  res.locals = { auth };
   if (auth.user) {
     const next = query.get('next') || '/dashboard';
     return redirect(res, auth.source && auth.source !== 'cookie' ? withSessionParam(next, auth.token) : next);
   }
   const embedded = isEmbedded(req) ? '1' : '';
-  sendHtml(res, 200, views.authPage({ mode: 'login', next: query.get('next') || '', embedded }));
+  sendAuthPage(res, 200, views.authPage({ mode: 'login', next: query.get('next') || '', embedded }));
 });
 
 router.post('/login', async (req, res) => {
@@ -73,13 +84,13 @@ router.post('/login', async (req, res) => {
     const key = throttleKey(clientIp(req), form.email);
     if (isThrottled(key)) {
       if (wantsJson) return jsonError(res, 429, 'Too many sign-in attempts. Try again in 15 minutes.', 'throttled');
-      return sendHtml(res, 429, views.authPage({ mode: 'login', error: 'Too many sign-in attempts. Try again in 15 minutes.', embedded: isEmbedded(req) ? '1' : '' }));
+      return sendAuthPage(res, 429, views.authPage({ mode: 'login', error: 'Too many sign-in attempts. Try again in 15 minutes.', embedded: isEmbedded(req) ? '1' : '' }));
     }
     const result = await loginUser({ email: form.email, password: form.password });
     if (result.error) {
       recordFailure(key);
       if (wantsJson) return jsonError(res, 401, result.error, 'invalid_credentials');
-      return sendHtml(res, 401, views.authPage({ mode: 'login', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
+      return sendAuthPage(res, 401, views.authPage({ mode: 'login', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
     }
     clearFailures(key);
     const { token } = createSession(result.user.id, req);
@@ -95,15 +106,16 @@ router.post('/login', async (req, res) => {
     return redirect(res, next);
   } catch (err) {
     if (wantsJson) return jsonError(res, err.status || 500, err.message);
-    return sendHtml(res, err.status || 500, views.authPage({ mode: 'login', error: err.message }));
+    return sendAuthPage(res, err.status || 500, views.authPage({ mode: 'login', error: err.message }));
   }
 });
 
 router.get('/register', (req, res, { query }) => {
   const auth = resolveAuth(req);
+  res.locals = { auth };
   if (auth.user) return redirect(res, '/dashboard');
   const embedded = isEmbedded(req) ? '1' : '';
-  sendHtml(res, 200, views.authPage({ mode: 'register', next: query.get('next') || '', embedded }));
+  sendAuthPage(res, 200, views.authPage({ mode: 'register', next: query.get('next') || '', embedded }));
 });
 
 router.post('/register', async (req, res) => {
@@ -116,7 +128,7 @@ router.post('/register', async (req, res) => {
     });
     if (result.error) {
       if (wantsJson) return jsonError(res, 400, result.error, 'registration_failed');
-      return sendHtml(res, 400, views.authPage({ mode: 'register', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
+      return sendAuthPage(res, 400, views.authPage({ mode: 'register', error: result.error, next: form.next || '', embedded: isEmbedded(req) ? '1' : '' }));
     }
     const { token } = createSession(result.user.id, req);
     setSessionCookie(res, token, req);
@@ -125,7 +137,7 @@ router.post('/register', async (req, res) => {
     return redirect(res, target);
   } catch (err) {
     if (wantsJson) return jsonError(res, err.status || 500, err.message);
-    return sendHtml(res, err.status || 500, views.authPage({ mode: 'register', error: err.message }));
+    return sendAuthPage(res, err.status || 500, views.authPage({ mode: 'register', error: err.message }));
   }
 });
 
@@ -429,7 +441,7 @@ function notFound(req, res) {
   if (String(req.url).startsWith('/api/')) return jsonError(res, 404, 'Not found', 'not_found');
   const user = currentUser(req);
   res.locals = { auth: resolveAuth(req) };
-  return sendHtml(res, 404, views.layout({
+  return sendAuthPage(res, 404, views.layout({
     title: 'Not found', user,
     body: '<section class="panel"><h1>Page not found</h1><p class="muted">The page you requested does not exist. <a href="/">Go home</a></p></section>',
   }));
@@ -476,7 +488,7 @@ async function handle(req, res) {
   res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'");
 
   if (req.method === 'GET' || req.method === 'HEAD') {
-    if (serveStatic(req, res, url.pathname)) return;
+    if (serveStatic(req, res, url.pathname, { search: url.search })) return;
   }
 
   const matched = router.match(req.method === 'HEAD' ? 'GET' : req.method, url.pathname);

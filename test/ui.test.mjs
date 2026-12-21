@@ -238,8 +238,8 @@ test('leads page: labels, filter chips, header scopes and distinct empty states'
   assert.match(text, /Clear filters/, 'filtered-empty offers a recovery action');
   assert.doesNotMatch(text, /No leads stored yet/, 'filtered-empty does not claim the database is empty');
   const populated = await req('GET', '/leads');
-  assert.match(populated.text, /<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link" href="\/leads\?[^"]*sort=name/, 'Name header is a sortable link with aria-sort');
-  assert.match(populated.text, /<th scope="col">Location<\/th>|<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link"[^>]*>Location/, 'Location column present');
+  assert.match(populated.text, /<th\b[^>]*scope="col"[^>]*aria-sort="(ascending|descending|none)"[^>]*><a class="sort-link" href="\/leads\?[^"]*sort=name/, 'Name header is a sortable link with aria-sort');
+  assert.match(populated.text, /<th\b[^>]*scope="col"[^>]*>Location<\/th>|<th\b[^>]*scope="col"[^>]*aria-sort="(ascending|descending|none)"[^>]*><a class="sort-link"[^>]*>Location/, 'Location column present');
   assert.match(populated.text, /Showing \d+ of \d+ leads?/, 'populated leads page announces the result count');
 });
 
@@ -254,7 +254,7 @@ test('exim buyers page: accessible filters, chips, scoped headers and filtered-e
   assert.match(text, /Clear all filters/);
   assert.match(text, /Showing \d+ of \d+ buyers?/, 'result count is announced');
   const populated = await req('GET', '/exim/leads');
-  assert.match(populated.text, /<th scope="col" aria-sort="(ascending|descending|none)"><a class="sort-link" href="\/exim\/leads\?[^"]*sort=company/, 'Company header is a sortable link with aria-sort');
+  assert.match(populated.text, /<th\b[^>]*scope="col"[^>]*aria-sort="(ascending|descending|none)"[^>]*><a class="sort-link" href="\/exim\/leads\?[^"]*sort=company/, 'Company header is a sortable link with aria-sort');
   assert.match(populated.text, /Gulf Spice Traders/, 'seeded buyer is listed');
   assert.match(populated.text, /aria-label="CRM status for Gulf Spice Traders"/, 'status select has an accessible name');
 });
@@ -298,7 +298,7 @@ test('client scripts: no blocking alert() dialogs remain', () => {
 
 test('dark theme: toggle button + external script + okLCH dark block guarded to screen', async () => {
   const { text } = await req('GET', '/dashboard');
-  assert.match(text, /<script src="\/theme\.js"><\/script>/, 'theme script loads before stylesheet (no flash)');
+  assert.match(text, /<script src="\/theme\.js(?:\?v=[a-f0-9]+)?"><\/script>/, 'theme script loads before stylesheet (no flash)');
   assert.match(text, /data-theme-toggle[^>]*aria-pressed="false"/, 'toggle is a real button with aria-pressed');
   assert.match(css, /:root\[data-theme="dark"\]/);
   assert.match(css, /color-scheme: dark;/);
@@ -343,14 +343,69 @@ test('auth: server errors mark the right field with aria-invalid + aria-describe
 
 test('sorting: headers are links with aria-sort and the URL drives the order', async () => {
   const asc = await req('GET', '/leads?sort=name&dir=asc');
-  assert.match(asc.text, /<th scope="col" aria-sort="ascending"><a class="sort-link" href="\/leads\?[^"]*sort=name&amp;dir=desc"/, 'ascending header links to descending');
+  assert.match(asc.text, /<th\b[^>]*scope="col"[^>]*aria-sort="ascending"[^>]*><a class="sort-link" href="\/leads\?[^"]*sort=name&amp;dir=desc"/, 'ascending header links to descending');
   assert.match(asc.text, /class="filter-chip"[^>]*title="Remove Sorted by name \(asc\) filter"/, 'active sort is visible and removable');
   const desc = await req('GET', '/leads?sort=name&dir=desc');
-  assert.match(desc.text, /<th scope="col" aria-sort="descending">/, 'direction flips from the URL');
+  assert.match(desc.text, /<th\b[^>]*scope="col"[^>]*aria-sort="descending"/, 'direction flips from the URL');
   // EXIM buyers table has the same contract and rejects unknown columns
   const exim = await req('GET', '/exim/leads?sort=score&dir=asc');
   assert.match(exim.text, /aria-sort="(ascending|descending|none)"/);
   const bogus = await req('GET', '/exim/leads?sort=1;DROP+TABLE+exim_leads');
   assert.equal(bogus.res.status, 200, 'unknown sort key is ignored, not interpolated');
   assert.match(bogus.text, /Gulf Spice Traders/, 'data still renders after a bogus sort key');
+});
+
+// ---------------------------------------------------------------------------
+// Responsive behaviour: table header pinning, stacked phone cards, asset revs
+// ---------------------------------------------------------------------------
+
+test('responsive: table headers pin to the scroll wrapper, never to a page-chrome offset', () => {
+  // Regression: an `overflow-x: auto` wrapper is the sticky scrollport, so a
+  // `top: var(--topbar-h)` offset pushed the header 62px down over the first
+  // data rows at every width above 640px.
+  assert.doesNotMatch(css, /table\.data th\s*\{[^}]*top:\s*var\(--topbar-h\)/, 'no page-chrome offset on sticky table headers');
+  assert.match(css, /table\.data th\s*\{[^}]*position:\s*sticky;\s*top:\s*0;/, 'headers pin to the top of their own scroll wrapper');
+});
+
+test('responsive: wide tables become labelled cards on phones and keep grid roles', async () => {
+  const { text } = await req('GET', '/leads');
+  assert.match(text, /<div class="table-wrap stackable"[^>]*role="region"[^>]*tabindex="0"/, 'scroll wrapper is a focusable region');
+  assert.match(text, /<table class="data" role="table" data-stack="1" data-stack-head="controls">/, 'table carries explicit table role + stack flag');
+  assert.match(text, /<thead role="rowgroup">/, 'header row stays in the accessibility tree');
+  assert.match(text, /<th role="columnheader" scope="col" aria-sort="(ascending|descending|none)">/, 'sortable headers keep role + aria-sort');
+  assert.match(text, /<td data-label="Company" role="cell">/, 'cells carry their column label for the stacked card');
+  assert.match(text, /<tr role="row">/, 'rows keep the row role');
+  assert.match(css, /@media \(max-width: 640px\)[\s\S]*\.table-wrap\.stackable > table\.data > tbody > tr > td::before \{\s*content: attr\(data-label\)/, 'stacked rows print the label beside each value');
+  assert.match(css, /\.table-wrap\.stackable > table\.data > tbody > tr > td:not\(\[data-label\]\)/, 'unlabelled cells (checkbox column) are styled separately');
+});
+
+test('responsive: demo fixtures are deduplicated and rendered as cards', async () => {
+  const { text } = await req('GET', '/demo');
+  const cards = text.match(/class="demo-card"/g) || [];
+  assert.ok(cards.length >= 20, `one card per fixture payload, got ${cards.length}`);
+  // demo://apollo and demo://apollo-contacts share fixtures/apollo-contacts.json.
+  assert.equal(cards.length, new Set([...text.matchAll(/data-run-demo="demo:\/\/([^"]+)"/g)].map((m) => m[1])).size, 'each fixture appears once');
+  assert.doesNotMatch(text, /<h3 class="demo-card-title">apollo<\/h3>/, 'the short alias is not listed as its own card');
+  assert.match(css, /\.demo-grid \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 230px\), 1fr\)\)/, 'card grid collapses to one column on a narrow screen');
+});
+
+test('responsive: asset URLs are content-versioned and unversioned responses revalidate', async () => {
+  const { text } = await req('GET', '/dashboard');
+  assert.match(text, /<link rel="stylesheet" href="\/styles\.css\?v=[a-f0-9]{10}">/, 'stylesheet carries a content hash');
+  assert.match(text, /<script src="\/theme\.js\?v=[a-f0-9]{10}"><\/script>/, 'theme script carries a content hash');
+  const bare = await fetch(base + '/styles.css');
+  assert.equal(bare.headers.get('cache-control'), 'no-cache', 'unversioned assets always revalidate');
+  const etag = bare.headers.get('etag');
+  assert.ok(etag, 'static responses carry an ETag');
+  const again = await fetch(base + '/styles.css', { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304, 'unchanged asset answers 304');
+  const rev = await fetch(base + '/styles.css?v=regression');
+  assert.match(rev.headers.get('cache-control') || '', /immutable/, 'versioned assets are immutable');
+});
+
+test('responsive: grids never overflow a narrow viewport and the topbar collapses to the drawer', () => {
+  // `minmax(300px, 1fr)` forces a 300px floor on a 320px screen.
+  assert.doesNotMatch(css, /minmax\((?!min\(100%,)[0-9]+px,\s*1fr\)/, 'every auto-fit grid track is capped by min(100%, …)');
+  assert.match(css, /@media \(max-width: 1024px\)[\s\S]*\.topbar-app \.usermenu \{ display: none; \}/, 'account actions move into the drawer before the tabs and buttons collide');
+  assert.match(css, /\.journeybar \{[^}]*scroll-snap-type: x proximity/, 'the step bar snaps each step into view');
 });
