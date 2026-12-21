@@ -38,7 +38,7 @@ function regionChecks(selected = []) {
 
 // ---------- Buyers CRM page ----------
 
-export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
+export function eximLeadsPage({ user, leads, total, filters = {}, stats, lists = [] }) {
   const qs = (overrides = {}) => {
     const merged = { ...filters, ...overrides };
     const p = new URLSearchParams();
@@ -63,6 +63,7 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
 
   const rows = leads.map((l) => `
     <tr>
+      <td><input type="checkbox" class="exim-row-check" name="lead_ids" value="${l.id}" form="add-to-list-form" aria-label="Select buyer ${e(l.company || l.contact_name || l.id)}"></td>
       <td><a href="/exim/leads/${l.id}"><strong>${e(l.company || l.contact_name || '—')}</strong></a>
         ${l.contact_name ? `<div class="muted small">${e(l.contact_name)}${l.title ? ` · ${e(l.title)}` : ''}</div>` : (l.title ? `<div class="muted small">${e(l.title)}</div>` : '')}
       </td>
@@ -119,9 +120,21 @@ export function eximLeadsPage({ user, leads, total, filters = {}, stats }) {
       ${activeChips ? `<div class="filter-chips" aria-label="Active filters"><span>Active filters:</span>${activeChips}<span class="muted" aria-live="polite">Showing ${leads.length} of ${total} buyer${total === 1 ? '' : 's'}</span></div>` : `<p class="tiny muted" aria-live="polite">Showing ${leads.length} of ${total} buyer${total === 1 ? '' : 's'}${filters.sort && filters.sort !== 'score' ? ` · sorted by ${e(filters.sort)}` : ''}.</p>`}
 
       ${leads.length ? `
+      <form id="add-to-list-form" method="post" action="/exim/lists/add" class="row wrap gap" style="align-items:center;margin:.4rem 0" aria-label="Add selected buyers to a list">
+        <span class="tiny muted">Add checked buyers to list:</span>
+        <label class="sr-only" for="add-to-list">Saved list</label>
+        <select id="add-to-list" name="list_id" style="width:auto;min-width:160px">
+          ${lists.map((l) => `<option value="${l.id}">${e(l.name)} (${l.member_count ?? 0})</option>`).join('')}
+          <option value="">— new list…</option>
+        </select>
+        <label class="sr-only" for="new-list-name">New list name</label>
+        <input id="new-list-name" name="new_list_name" type="text" maxlength="120" placeholder="New list name (optional)" style="width:auto;min-width:180px">
+        <button class="btn small" type="submit">Add to list</button>
+      </form>
       <div class="table-wrap">
         <table class="data compact exim-table">
           <thead><tr>
+            <th scope="col"><input type="checkbox" id="exim-select-all" aria-label="Select all buyers on this page"></th>
             ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'company', label: 'Company / contact', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}
             <th scope="col">Email · phone</th>
             ${sortLink({ basePath: '/exim/leads', params: sortBase, key: 'country', label: 'Location', sort: filters.sort || 'score', dir: filters.dir || 'asc' })}

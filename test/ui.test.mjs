@@ -215,7 +215,7 @@ test('layout: skip link is first, nav marks the current page, main is addressabl
     assert.match(text, /aria-current="page"/, `${p} marks the active nav item`);
   }
   // Sub-pages keep their section highlighted in the nav.
-  for (const [p, href] of [['/exim/leads', '/exim'], ['/exim/runs', '/exim'], ['/exim/import', '/exim']]) {
+  for (const [p, href] of [['/exim/leads', '/exim'], ['/exim/runs', '/exim'], ['/exim/import', '/exim'], ['/exim/tools', '/exim/tools']]) {
     const { text } = await req('GET', p);
     assert.match(text, new RegExp(`href="${href}" class="active" aria-current="page"`), `${p} keeps ${href} active in the nav`);
   }

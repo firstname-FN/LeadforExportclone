@@ -18,6 +18,9 @@ import { importPasted, importRows, extractFromUrlForCrm } from './lib/exim/impor
 import { createRun, processRun, getRun, listRuns, deleteRun, waitForRun } from './lib/exim/runs.mjs';
 import { INDUSTRIES, REGIONS, TARGET_ROLES, KPI_BENCHMARKS, CRM_STATUSES } from './lib/exim/taxonomy.mjs';
 import { buildQueries } from './lib/exim/discovery.mjs';
+import * as tools from './lib/exim/tools.mjs';
+import * as toolViews from './exim-tools-views.mjs';
+import { listEximLeads as listLeadsForTools } from './lib/exim/crm.mjs';
 
 /** Parse a multipart upload (single "file" field) and optional text fields. */
 async function parseMultipart(req, limit = 5_000_000) {
@@ -110,7 +113,7 @@ export function registerEximRoutes(router, { sendPage, startRunInBackground }) {
     };
     const { leads, total } = listEximLeads(user.id, { ...filters, limit: 300 });
     const stats = eximStats(user.id);
-    withPage(res, 200, eximViews.eximLeadsPage({ user, leads, total, filters, stats }));
+    withPage(res, 200, eximViews.eximLeadsPage({ user, leads, total, filters, stats, lists: tools.listLists(user.id) }));
   });
 
   router.get('/exim/leads/:id', (req, res, { params }) => {
@@ -425,6 +428,199 @@ export function registerEximRoutes(router, { sendPage, startRunInBackground }) {
       search_provider: process.env.EXIM_SEARCH_PROVIDER || 'ddg',
       search_key_configured: Boolean(process.env.EXIM_SEARCH_API_KEY),
       sample_queries: buildQueries({ limit: 5 }),
+    });
+  });
+
+  // =========================================================================
+  // Lead export tools: email finder + verifier, saved lists, duplicate merge
+  // =========================================================================
+
+  // ---------- Pages ----------
+
+  router.get('/exim/tools', (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    withPage(res, 200, toolViews.eximToolsPage({ user, lists: tools.listLists(user.id) }));
+  });
+
+  router.post('/exim/tools/find', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const fullName = String(form.fullName || '').trim();
+    const domain = String(form.domain || '').trim();
+    // Pull addresses already on file for this domain to infer the pattern.
+    const { leads } = listLeadsForTools(user.id, { limit: 5000 });
+    const domainLc = domain.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+    const addressesOnFile = leads
+      .filter((l) => l.email && (l.email.toLowerCase().endsWith(`@${domainLc}`) || (l.company_domain || '').toLowerCase() === domainLc))
+      .map((l) => ({ email: l.email }));
+    // Fall back to scanning every CRM email for the domain (addresses on file may sit on other leads).
+    if (!addressesOnFile.length) {
+      for (const l of leads) if (l.email && l.email.toLowerCase().endsWith(`@${domainLc}`)) addressesOnFile.push({ email: l.email });
+    }
+    const find = tools.findEmailCandidates({ fullName, domain, addressesOnFile });
+    withPage(res, 200, toolViews.eximToolsPage({ user, lists: tools.listLists(user.id), result: { find } }));
+  });
+
+  router.post('/exim/tools/verify', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const email = String(form.email || '').trim();
+    const verify = await tools.verifyEmail(email);
+    withPage(res, 200, toolViews.eximToolsPage({ user, lists: tools.listLists(user.id), result: { verify } }));
+  });
+
+  router.post('/exim/tools/merge', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const apply = String(form.apply || '') === '1';
+    const merged = tools.mergeDuplicates(user.id, { apply });
+    audit(user.id, apply ? 'exim.tools.merge' : 'exim.tools.merge.scan', { clusters: merged.clusters?.length ?? merged.clusters, merged: merged.merged });
+    withPage(res, 200, toolViews.eximToolsPage({ user, lists: tools.listLists(user.id), merged }));
+  });
+
+  router.get('/exim/lists', (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    withPage(res, 200, toolViews.eximListsPage({ user, lists: tools.listLists(user.id) }));
+  });
+
+  router.post('/exim/lists', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    const created = tools.createList(user.id, { name: form.name, description: form.description });
+    if (created.error) return withPage(res, 400, toolViews.eximListsPage({ user, lists: tools.listLists(user.id) }));
+    redirect(res, `/exim/lists/${created.id}`, 303);
+  });
+
+  router.get('/exim/lists/:id', (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const found = tools.getList(user.id, Number(params.id));
+    if (!found) return withPage(res, 404, toolViews.eximListsPage({ user, lists: tools.listLists(user.id) }));
+    withPage(res, 200, toolViews.eximListDetailPage({ user, list: found.list, leads: found.leads }));
+  });
+
+  router.post('/exim/lists/:id/delete', (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    tools.deleteList(user.id, Number(params.id));
+    redirect(res, '/exim/lists', 303);
+  });
+
+  router.post('/exim/lists/:id/remove', async (req, res, { params }) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const form = await readForm(req).catch(() => ({}));
+    tools.removeLeadsFromList(user.id, Number(params.id), [Number(form.lead_id)]);
+    redirect(res, `/exim/lists/${Number(params.id)}`, 303);
+  });
+
+  // Add selected buyers from the Buyers page: /exim/leads add-to-list form posts list_id + lead_ids.
+  router.post('/exim/lists/add', async (req, res) => {
+    const user = requirePageUser(req, res);
+    if (!user) return;
+    const raw = await readBody(req, 200_000).catch(() => '');
+    const params = new URLSearchParams(String(raw || ''));
+    let listId = Number(params.get('list_id'));
+    const leadIds = params.getAll('lead_ids').map(Number).filter(Boolean);
+    if (!listId && params.get('new_list_name')) {
+      const created = tools.createList(user.id, { name: params.get('new_list_name') });
+      if (created.id) listId = created.id;
+    }
+    if (listId && leadIds.length) tools.addLeadsToList(user.id, listId, leadIds);
+    redirect(res, listId ? `/exim/lists/${listId}` : '/exim/lists', 303);
+  });
+
+  // ---------- JSON API ----------
+
+  router.post('/api/exim/tools/find-email', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    const fullName = String(body?.fullName || body?.name || '').trim();
+    const domain = String(body?.domain || body?.company || '').trim();
+    const { leads } = listLeadsForTools(user.id, { limit: 5000 });
+    const domainLc = domain.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+    const addressesOnFile = leads.filter((l) => l.email && l.email.toLowerCase().endsWith(`@${domainLc}`)).map((l) => ({ email: l.email }));
+    const out = tools.findEmailCandidates({ fullName, domain, addressesOnFile });
+    if (out.error) return sendJson(res, 400, { ok: false, error: out.error });
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.post('/api/exim/tools/verify-email', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    if (Array.isArray(body?.emails)) {
+      const results = await tools.verifyEmailBatch(body.emails);
+      return sendJson(res, 200, { ok: true, count: results.length, results });
+    }
+    const email = String(body?.email || '').trim();
+    if (!email) return sendJson(res, 400, { ok: false, error: 'Field "email" is required (or "emails" array).' });
+    const out = await tools.verifyEmail(email, body?.resolveMx ? {} : {});
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.post('/api/exim/tools/merge-duplicates', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    const out = tools.mergeDuplicates(user.id, { apply: Boolean(body?.apply) });
+    audit(user.id, body?.apply ? 'exim.tools.merge' : 'exim.tools.merge.scan', { clusters: out.clusters?.length ?? out.clusters, merged: out.merged });
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.get('/api/exim/lists', (req, res) => {
+    const user = requireUser(req);
+    sendJson(res, 200, { ok: true, lists: tools.listLists(user.id) });
+  });
+
+  router.post('/api/exim/lists', async (req, res) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    const created = tools.createList(user.id, { name: body?.name, description: body?.description });
+    if (created.error) return sendJson(res, 400, { ok: false, error: created.error });
+    sendJson(res, 201, { ok: true, ...created });
+  });
+
+  router.get('/api/exim/lists/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    const found = tools.getList(user.id, Number(params.id));
+    if (!found) return jsonNotFound(res, 'List not found');
+    sendJson(res, 200, { ok: true, list: found.list, count: found.leads.length, leads: found.leads });
+  });
+
+  router.delete('/api/exim/lists/:id', (req, res, { params }) => {
+    const user = requireUser(req);
+    const ok = tools.deleteList(user.id, Number(params.id));
+    if (!ok) return jsonNotFound(res, 'List not found');
+    sendJson(res, 200, { ok: true });
+  });
+
+  router.post('/api/exim/lists/:id/leads', async (req, res, { params }) => {
+    const user = requireUser(req);
+    const body = await readJson(req, 200_000).catch(() => ({}));
+    const ids = Array.isArray(body?.leadIds) ? body.leadIds : body?.leadId ? [body.leadId] : [];
+    const out = tools.addLeadsToList(user.id, Number(params.id), ids);
+    if (out.error) return sendJson(res, 404, { ok: false, error: out.error });
+    sendJson(res, 200, { ok: true, ...out });
+  });
+
+  router.get('/api/exim/lists/:id/export', (req, res, { params, query }) => {
+    const user = requireUser(req);
+    const found = tools.getList(user.id, Number(params.id));
+    if (!found) return jsonNotFound(res, 'List not found');
+    const format = (query.get('format') || 'csv').toLowerCase();
+    audit(user.id, 'exim.list.export', { listId: found.list.id, format, count: found.leads.length });
+    if (format === 'json') {
+      return sendText(res, 200, eximToJson(found.leads), 'application/json; charset=utf-8', {
+        'content-disposition': `attachment; filename="leadforge-list-${found.list.id}.json"`,
+      });
+    }
+    return sendText(res, 200, eximToCsv(found.leads), 'text/csv; charset=utf-8', {
+      'content-disposition': `attachment; filename="leadforge-list-${found.list.id}.csv"`,
     });
   });
 }

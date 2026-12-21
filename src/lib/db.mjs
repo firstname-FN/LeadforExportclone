@@ -139,6 +139,23 @@ CREATE TABLE IF NOT EXISTS exim_leads (
 );
 CREATE INDEX IF NOT EXISTS idx_exim_leads_user ON exim_leads(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_exim_leads_domain ON exim_leads(user_id, company_domain);
+-- Lead tools: saved lists + list membership (additive; see exim/tools.mjs)
+CREATE TABLE IF NOT EXISTS exim_lists (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exim_lists_user ON exim_lists(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS exim_list_members (
+  list_id INTEGER NOT NULL REFERENCES exim_lists(id) ON DELETE CASCADE,
+  lead_id INTEGER NOT NULL REFERENCES exim_leads(id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (list_id, lead_id)
+);
+CREATE INDEX IF NOT EXISTS idx_exim_list_members_lead ON exim_list_members(lead_id);
 CREATE TABLE IF NOT EXISTS exim_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

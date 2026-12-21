@@ -74,6 +74,20 @@
     });
   }
 
+  // ---- Select-all for the "add to list" form on the buyers table ----
+  const selectAllBuyers = $('#exim-select-all');
+  if (selectAllBuyers) {
+    selectAllBuyers.addEventListener('change', () => {
+      $$('.exim-row-check').forEach((cb) => { cb.checked = selectAllBuyers.checked; });
+    });
+    $$('.exim-row-check').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const boxes = $$('.exim-row-check');
+        selectAllBuyers.checked = boxes.length > 0 && boxes.every((b) => b.checked);
+      });
+    });
+  }
+
   // ---- Inline status change on the buyers table ----
   $$('[data-exim-status]').forEach((select) => {
     select.addEventListener('change', async () => {

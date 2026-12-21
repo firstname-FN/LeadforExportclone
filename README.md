@@ -331,6 +331,33 @@ Copy `.env.example` → `.env` or export variables. Highlights:
 | `FETCH_TIMEOUT_MS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | `20000` / `2500000` / `5` | fetch caps |
 | `ALLOW_PRIVATE_FETCH` | `0` | test-only escape hatch; never enable in production |
 
+## Lead export tools (email finder, verifier, lists, merge)
+
+Inside the EXIM CRM at **Lead tools** (`/exim/tools`) and **Lists** (`/exim/lists`):
+
+- **Email finder** — name + company domain → ordered candidate addresses
+  (`first.last@`, `firstlast@`, `f.last@`, …). If colleagues at that domain are
+  already in the CRM, their pattern is inferred first and the candidate is marked
+  high confidence; otherwise candidates are labelled as unverified.
+- **Email verifier** — syntax + domain + MX via public DNS (`dns.resolveMx`,
+  A-record fallback per RFC 5321). Returns `valid` / `risky` (wildcard/catch-all
+  MX) / `invalid` / `unknown` with the checks that ran. **No email is sent and no
+  SMTP handshake is performed.**
+- **Saved lists** — named groups of buyers; add checked rows from the Buyers page
+  or via API, export a list to CSV/JSON, remove members, delete a list.
+- **Duplicate merge** — scans CRM leads grouped by company domain (or email /
+  company+country), returns a dry-run report showing the keeper, the duplicates
+  and the fields that will be filled, then merges on confirmation: keeper keeps
+  the oldest record, fills only missing fields, takes the higher score, and list
+  membership is repointed.
+- **API**: `POST /api/exim/tools/find-email`, `POST /api/exim/tools/verify-email`
+  (single or `{emails:[…]}` batch), `POST /api/exim/tools/merge-duplicates`,
+  `GET|POST /api/exim/lists`, `GET|DELETE /api/exim/lists/:id`,
+  `POST /api/exim/lists/:id/leads`, `GET /api/exim/lists/:id/export?format=csv|json`.
+
+Everything is free and local; there is no third-party key, no credit system, no
+login to another service.
+
 ## Design system
 
 The interface is a small, dependency-free system documented in
