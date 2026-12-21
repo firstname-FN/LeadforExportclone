@@ -42,6 +42,15 @@ const NAV_GROUPS = [
     ],
     match: ['/trade'],
   },
+  {
+    id: 'connectors', label: 'API connectors',
+    href: '/connectors',
+    items: [
+      ['/connectors', 'My connectors', 'plug'], ['/connectors/new', 'Add connector', 'plus'],
+      ['/connectors/runs', 'Run history', 'clock'], ['/connectors/guide', 'How it works', 'book'],
+    ],
+    match: ['/connectors'],
+  },
 ];
 
 // Inline SVG icon set for the hamburger menu. Decorative only (aria-hidden);
@@ -70,6 +79,8 @@ const NAV_ICONS = {
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  plug: '<path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
 
 function svgGlyph(key, cls = 'navglyph') {
@@ -87,7 +98,7 @@ function initialsOf(name) {
 // Hrefs that can own the "current page" marker in the main nav: the three
 // journey entry pages plus /exim/tools (which keeps its own top-level slot in
 // the buyer-intelligence journey, matching the pre-journey behaviour).
-const NAV_RESOLVE = ['/dashboard', '/leads', '/platforms', '/demo', '/exim', '/exim/tools', '/exim/tools/bulk', '/exim/directories', '/trade'];
+const NAV_RESOLVE = ['/dashboard', '/leads', '/platforms', '/demo', '/exim', '/exim/tools', '/exim/tools/bulk', '/exim/directories', '/trade', '/connectors', '/connectors/new', '/connectors/runs', '/connectors/guide'];
 
 function journeyFor(active) {
   if (!active) return null;
@@ -115,7 +126,8 @@ function tabLink(group, activeHref, active) {
 // journeys. The trade hub keeps its own section tabs (.trade-tabs).
 function journeySubnav(active, activeHref) {
   const journey = journeyFor(active);
-  if (!journey || journey.id === 'trade') return '';
+  // Trade hub and API connectors keep their own section tabs instead.
+  if (!journey || journey.id === 'trade' || journey.id === 'connectors') return '';
   return `<nav class="journeybar" aria-label="${e(journey.label)} pages">
     <span class="journey-label">${e(journey.label)}</span>
     <div class="journey-links">${journey.items.map(([href, label]) => {
@@ -539,7 +551,7 @@ export function jobPage({ user, job }) {
   return layout({ title: `Job #${job.id}`, user, body, active: '/dashboard', scripts: ['/app.js'] });
 }
 
-export function leadsPage({ user, leads, total, filters, jobId }) {
+export function leadsPage({ user, leads, total, filters, jobId, connectorPlatforms = [] }) {
   const sort = filters.sort || '';
   const dir = filters.dir === 'desc' ? 'desc' : 'asc';
   const sortBase = { q: filters.q, platform: filters.platform, job_id: jobId };
@@ -572,6 +584,8 @@ export function leadsPage({ user, leads, total, filters, jobId }) {
         <select id="leads-platform" name="platform">
           <option value="">All sources</option>
           ${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${e(k)}" ${filters.platform === k ? 'selected' : ''}>${e(p.name)}</option>`).join('')}
+          ${connectorPlatforms.length ? `<optgroup label="Your API connectors">${connectorPlatforms.map((c) => `<option value="${e(c.platform)}" ${filters.platform === c.platform ? 'selected' : ''}>${e(c.label)}</option>`).join('')}</optgroup>` : ''}
+          ${filters.platform && filters.platform.startsWith('connector:') && !connectorPlatforms.some((c) => c.platform === filters.platform) ? `<option value="${e(filters.platform)}" selected>${e(filters.platform)}</option>` : ''}
         </select>
         <button class="btn" type="submit">Apply filters</button>
         ${filters.q || filters.platform || jobId ? `<a class="btn ghost" href="/leads">Clear all</a>` : ''}

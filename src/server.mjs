@@ -21,6 +21,7 @@ import { listFixtures } from './lib/fetch.mjs';
 import { annotateTables } from './lib/tables.mjs';
 import * as views from './views.mjs';
 import { registerEximRoutes, registerEximAndTradeRoutes } from './exim-routes.mjs';
+import { listConnectorPlatforms } from './lib/connectors.mjs';
 import { processRun } from './lib/exim/runs.mjs';
 
 const router = new Router();
@@ -172,7 +173,8 @@ router.get('/leads', (req, res, { query }) => {
   const jobId = query.get('job_id') ? Number(query.get('job_id')) : null;
   const leads = listLeads(user.id, { jobId, search: filters.q, platform: filters.platform, limit: 500, sort: filters.sort, dir: filters.dir });
   const total = countLeads(user.id, { jobId, search: filters.q, platform: filters.platform });
-  sendPage(res, 200, views.leadsPage({ user, leads, total, filters, jobId }));
+  const connectorPlatforms = listConnectorPlatforms(user.id);
+  sendPage(res, 200, views.leadsPage({ user, leads, total, filters, jobId, connectorPlatforms }));
 });
 
 router.get('/leads/:id', (req, res, { params }) => {

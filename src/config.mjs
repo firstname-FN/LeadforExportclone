@@ -43,6 +43,8 @@ export const config = {
       concurrentJobs: null,
       crawlPagesPerUrl: 12,  // safety ceiling for crawling a single site
       storedLeads: null,
+      connectorRuns: null,
+      connectorPagesPerRun: null,
     },
   },
   version: '1.0.0',

@@ -25,6 +25,7 @@ import * as bulkViews from './exim-bulk-views.mjs';
 import { searchAssociations, ASSOCIATIONS, ASSOCIATION_BY_ID, associationStats } from './lib/exim/associations.mjs';
 import { listEximLeads as listLeadsForTools } from './lib/exim/crm.mjs';
 import { registerTradeRoutes } from './trade-routes.mjs';
+import { registerConnectorRoutes } from './connector-routes.mjs';
 
 /** Parse a multipart upload (single "file" field) and optional text fields. */
 async function parseMultipart(req, limit = 5_000_000) {
@@ -825,4 +826,5 @@ export { waitForRun, processRun };
 export function registerEximAndTradeRoutes(router, opts) {
   registerEximRoutes(router, opts);
   registerTradeRoutes(router, { sendPage: opts.sendPage });
+  registerConnectorRoutes(router, { sendPage: opts.sendPage, fetchImpl: opts.fetchImpl || null });
 }

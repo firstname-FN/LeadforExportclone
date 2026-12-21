@@ -676,6 +676,13 @@ dialog.confirm .dialog-actions { display: flex; justify-content: flex-end; gap: 
 .theme-toggle:hover { border-color: var(--border); }
 .theme-toggle .ico { font-size: 1rem; line-height: 1; }
 
+/* ---------- 6b. Custom API connectors ("bring your own API") ---------- */
+.connector-card .connector-url { font-family: var(--mono); font-size: var(--text-xs); color: var(--text-soft); overflow-wrap: anywhere; }
+.chips a.chip { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }
+.chips a.chip:hover { border-color: var(--border-strong); color: var(--text); }
+.chips a.chip.active { background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary-border); font-weight: 650; }
+table.data tr.highlight { background: var(--primary-soft); }
+
 /* ---------- 7. Responsive ---------- */
 
 /* Tablets: keep the table (comparison still matters at 768px) but let the

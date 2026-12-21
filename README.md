@@ -363,6 +363,81 @@ from free, official, public sources only:
   its policy of never bypassing login/paywalls — import any export you already
   own via `/exim/import` instead.
 
+## API connectors (bring your own API — Aplify, Apollo, Hunter, Snov, any HTTP endpoint)
+
+A fourth top-level category at **API connectors** (`/connectors`) lets you plug
+in **your own** third-party lead-data API, with **your own key**, and run it on
+demand to pull **as many leads as you want** straight into this LeadForge
+project. Free and unlimited: no quota on connector runs, pages or stored leads,
+no credits, no payment.
+
+| Page | Route | What it does |
+|---|---|---|
+| My connectors | `/connectors` | Your connectors as cards (endpoint, auth, pagination, last run, lead count) with Run now / Edit / Delete / Leads / Export, plus a preset launcher and the 5 most recent runs. |
+| Add connector | `/connectors/new` | Form for a connector, pre-filled from a preset (Aplify, Apollo, Hunter, Snov, Prospeo, Custom JSON API). |
+| Connector detail | `/connectors/:id` | The request it makes (key shown only as “stored, encrypted”), the field map, the last run banner with a sample of imported leads, and its run history. `/connectors/:id/edit` edits it. |
+| Run history | `/connectors/runs` | One row per manual run: status, pages fetched, records seen, imported, duplicates, dropped, error, expandable sample. |
+| How it works | `/connectors/guide` | The five steps, the ground rules, and the preset table. |
+
+What a connector is: **base URL** (scheme + host, or `demo://<fixture>` for an
+offline sample run), **method** (GET/POST), **path**, **auth** (Bearer token,
+custom header such as `x-api-key`, query parameter such as `api_key`, or none),
+extra headers/query/body (with `{page}` `{per_page}` `{offset}` `{cursor}`
+tokens), **pagination** (page number, offset, cursor token or single request,
+with a max-pages cap), an optional **records path** (`people`, `data.emails`,
+`results[0].leads`), an optional **field map** (`email: contact.email`,
+`company: organization.name`), and a source label.
+
+How a run works:
+
+- Calls the endpoint through the same SSRF-guarded, per-host-throttled fetcher
+  as every other live fetch (private/loopback hosts are refused). `demo://`
+  endpoints read a bundled fixture with no network and no key.
+- Parses JSON, CSV/TSV or HTML with the **same evidence-first extractor** as
+  pasted payloads; the field map is applied on top with the highest confidence.
+- Applies the lead gate (needs an email, phone, website/domain or social plus an
+  identity); rows that fail it are counted as dropped with the reason.
+- Deduplicates against the leads already in your account (same email, same
+  LinkedIn, or same name + company) and inserts the rest into `leads` with
+  `job_id = NULL` and `platform = connector:<slug>`. They then behave like any
+  other lead: Leads page, source filter (“Your API connectors”), CSV/JSON
+  export, delete.
+- Records the run in `connector_runs` (pages, records, imported, duplicates,
+  dropped, error) and updates `connectors.last_run_at`.
+- Safety ceilings, not plan limits: up to 50 pages per run (the connector's
+  “max pages”), 25 records per page by default, and 5,000 leads admitted per
+  run. Press Run now again for more — leads already imported are skipped as
+  duplicates, so repeated runs continue where the last one stopped.
+
+Credential handling: the API key is **encrypted at rest** (AES-256-GCM, key
+derived from `APP_SECRET`), write-only on every page and JSON route — it is
+never rendered in HTML, echoed in errors, included in exports or stored in
+`source_url` (query-string keys are redacted to `api_key=••••`). A blank key on
+edit keeps the stored one; “Remove the stored key” clears it.
+
+Safety and scope: connect only APIs you are entitled to use and respect each
+provider's terms and rate limits. LeadForge never bypasses authentication,
+paywalls or access controls — it calls the endpoint you configure with the
+credential you supply. Preset paths and parameters are starting points; vendor
+APIs change, so confirm them against your provider's docs.
+
+JSON API (all under the existing session auth, per-user isolated):
+
+- `GET /api/connectors` — list (+ presets + `plan: { paymentRequired:false,
+  limits: { connectorRuns:null, storedLeads:null, pagesPerRun:null } }`)
+- `POST /api/connectors` — create (201; 400 with `errors[]` on validation)
+- `GET /api/connectors/:id` — detail + recent runs
+- `PUT /api/connectors/:id` — update (omit `api_key` to keep the stored key)
+- `DELETE /api/connectors/:id`
+- `POST /api/connectors/:id/run` — run now (`{max_pages}` optional) → run
+  summary, imported/duplicate/dropped counts and a 5-lead sample; 422 when the
+  run failed
+- `POST /api/connectors/:id/test` — dry run (stores nothing) with a preview
+- `GET /api/connectors/:id/runs`, `GET /api/connectors/runs`
+
+Two additive tables (`connectors`, `connector_runs`) in the same SQLite
+database; existing tables and routes are untouched.
+
 ## Lead export tools (email finder, verifier, lists, merge)
 
 Inside the EXIM CRM at **Lead tools** (`/exim/tools`) and **Lists** (`/exim/lists`):
@@ -453,7 +528,8 @@ directory, USA Rice, Pulses UK, Dubai Chamber, etc.
 ### Navigation and cookie-less sessions
 
 - The header is organised by **user journey** (Lead extraction → Buyer
-  intelligence → Trade hub) with a step bar per journey.
+  intelligence → Trade hub → API connectors) with a step bar per journey
+  (Trade hub and API connectors use their own section tabs instead).
 - On small screens the tabs fold into a **hamburger menu** (`<details class="navdrawer">`)
   that lists every category as an accordion: each category (`<details class="navgroup">`)
   expands its pages on title click and closes the other categories, the category
@@ -502,10 +578,10 @@ hex outside `:root`, focus ring, skip link, filter chips, scoped headers).
 ## Project layout
 
 ```
-src/            server, views, views for EXIM, routes, config, lib (db/http/auth/jobs/fetch/export/security/url), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo, tools, associations, bulk)
+src/            server, views, views for EXIM / trade / connectors, routes (exim, trade, connector), config, lib (db/http/auth/jobs/fetch/export/security/url, connectors), extractors, providers, lib/exim (taxonomy, scoring, normalize, crm, importers, discovery, enrich, runs, demo, tools, associations, bulk)
 public/         styles.css (design tokens + light/dark components), app.js, exim.js, theme.js, confirm.js (vanilla client)
 fixtures/       26 offline demo payloads across all provider shapes + EXIM fixtures
-test/           node:test suites — extract, export, api, exim, ui (boots real server, temp SQLite)
+test/           node:test suites — extract, export, api, exim, trade, connectors, ui (boots real server, temp SQLite)
 scripts/seed.mjs  demo account + sample extraction + EXIM demo buyers
 docs/           design-audit.md (UI research, heuristic evaluation, design-system changes)
 ```

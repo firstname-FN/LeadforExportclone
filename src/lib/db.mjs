@@ -260,6 +260,57 @@ CREATE TABLE IF NOT EXISTS trade_lookups (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_trade_lookups_user ON trade_lookups(user_id, created_at DESC);
+-- ---------------------------------------------------------------------------
+-- Custom API connectors (additive; see lib/connectors.mjs). A user registers
+-- their own third-party lead-data API (Apollo, Hunter, Aplify, any HTTP JSON
+-- endpoint) with their own credentials, then runs it to pull leads into the
+-- existing leads table (platform = "connector:<slug>"). Credentials are
+-- stored encrypted (api_key_enc) and never returned by any route or view.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS connectors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  base_url TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT 'GET',
+  path TEXT NOT NULL DEFAULT '',
+  auth_mode TEXT NOT NULL DEFAULT 'bearer',
+  auth_header TEXT NOT NULL DEFAULT 'Authorization',
+  api_key_enc TEXT,
+  headers_json TEXT NOT NULL DEFAULT '{}',
+  query_json TEXT NOT NULL DEFAULT '{}',
+  body_json TEXT NOT NULL DEFAULT '{}',
+  pagination_json TEXT NOT NULL DEFAULT '{}',
+  records_path TEXT NOT NULL DEFAULT '',
+  field_map_json TEXT NOT NULL DEFAULT '{}',
+  platform_label TEXT NOT NULL DEFAULT '',
+  allowed_hosts TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  last_run_at TEXT,
+  UNIQUE(user_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_connectors_user ON connectors(user_id, id DESC);
+CREATE TABLE IF NOT EXISTS connector_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  connector_id INTEGER NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'running',
+  pages_fetched INTEGER NOT NULL DEFAULT 0,
+  records_seen INTEGER NOT NULL DEFAULT 0,
+  leads_imported INTEGER NOT NULL DEFAULT 0,
+  duplicates INTEGER NOT NULL DEFAULT 0,
+  dropped INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  detail_json TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_connector_runs_connector ON connector_runs(connector_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_connector_runs_user ON connector_runs(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_job ON job_items(job_id, line_no);
 CREATE INDEX IF NOT EXISTS idx_leads_user ON leads(user_id, created_at DESC);

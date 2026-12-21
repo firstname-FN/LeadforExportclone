@@ -285,6 +285,61 @@ export function countLeads(userId, { jobId, search, platform } = {}) {
   return db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${where.join(' AND ')}`).get(...params).n;
 }
 
+/**
+ * Store extracted leads that are not tied to a job (custom API connectors).
+ * Every row is user-scoped and deduplicated against leads the user already
+ * has (same email, same LinkedIn, or same name + company). Returns counts.
+ */
+export function storeExtractedLeads(userId, leads, { sourceUrl = null, platform = 'api' } = {}) {
+  const db = getDb();
+  const identityKeys = (row) => {
+    const keys = [];
+    const email = String(row.email || '').trim().toLowerCase();
+    if (email) keys.push(`e:${email}`);
+    const li = String(row.linkedin || '').trim().toLowerCase();
+    if (li) keys.push(`l:${li}`);
+    const name = String(row.name || '').trim().toLowerCase();
+    const company = String(row.company || '').trim().toLowerCase();
+    if (name) keys.push(`n:${name}|${company}`);
+    return keys;
+  };
+  const existing = db.prepare('SELECT email, linkedin, name, company FROM leads WHERE user_id = ?').all(userId);
+  const seen = new Set();
+  for (const row of existing) for (const k of identityKeys(row)) seen.add(k);
+
+  const insert = db.prepare(`
+    INSERT INTO leads (user_id, job_id, source_url, platform, name, title, company, company_domain, email, phone, linkedin, location, industry, data, evidence, warnings, created_at)
+    VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  let imported = 0;
+  let duplicates = 0;
+  for (const lead of leads) {
+    const keys = identityKeys(lead);
+    if (keys.length && keys.some((k) => seen.has(k))) { duplicates++; continue; }
+    for (const k of keys) seen.add(k);
+    insert.run(
+      userId,
+      lead.source_url || sourceUrl || null,
+      platform,
+      lead.name || null,
+      lead.title || null,
+      lead.company || null,
+      lead.company_domain || null,
+      lead.email || null,
+      lead.phone || null,
+      lead.linkedin || null,
+      lead.location || null,
+      lead.industry || null,
+      JSON.stringify(lead.data || {}),
+      JSON.stringify(lead.evidence || []),
+      JSON.stringify(lead.warnings || []),
+      nowIso(),
+    );
+    imported++;
+  }
+  return { imported, duplicates };
+}
+
 export function getLead(userId, leadId) {
   return getDb().prepare('SELECT * FROM leads WHERE id = ? AND user_id = ?').get(leadId, userId) || null;
 }

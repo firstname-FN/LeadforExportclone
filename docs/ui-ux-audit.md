@@ -54,7 +54,7 @@ Sources consulted for the pattern choices:
 1. `table.data th { position: sticky; top: 0; z-index: 2 }` — header pins to the top of its own scroll wrapper (was `top: var(--topbar-h)`).
 2. `.topbar { min-width: 0 }` plus `.topbar > * { min-width: 0 }` and `.brand { flex: 0 0 auto }` — the bar shrinks instead of overflowing.
 3. `@media (max-width: 1024px)`: `.topbar-app .usermenu { display: none }`, `.navdrawer { margin-left: auto }`, `.usermenu .who { display: none }`, `.journey-label { display: none }`, tightened padding.
-   `@media (min-width: 900px) and (max-width: 1024px)`: the three journey tabs return (`display: flex`) and the drawer toggle hides, since the tabs + brand + icon-sized account actions fit that band. Below 900px the drawer takes over.
+   `@media (min-width: 900px) and (max-width: 1024px)`: the journey tabs return (`display: flex`) and the drawer toggle hides, since the tabs + brand + icon-sized account actions fit that band. Below 900px the drawer takes over.
 4. `@media (max-width: 640px)`: the whole stacked-card block for `table.data[data-stack="1"]` — cards with `td::before { content: attr(data-label) }`, the header row turned into a compact control strip (or clipped-but-present when it has no controls), and `display: block` on table sections paired with explicit roles.
 5. `.journeybar` gains `scroll-snap-type: x proximity`, `overscroll-behavior-x: contain`, a right-edge fade, and 34px step targets (44px at ≤640px).
 6. Every grid track is capped by `min(100%, Npx)` (`.stat-grid`, `.features`, `.source-grid`, `.checks`, and the ≤640px stat grid).
@@ -92,7 +92,7 @@ Sources consulted for the pattern choices:
 
 ## 4. End-user journey map
 
-Three journeys, each with the step bar under the header. "Phone" = the stacked/flat behaviour at ≤640px; "Tablet" = 641–1024px (drawer nav below 900px, contained scroll at every width).
+Four journey categories: Lead extraction, Buyer intelligence and Trade hub have a step bar under the header; API connectors uses its own section tabs. The hamburger menu lists all four as accordions. "Phone" = the stacked/flat behaviour at ≤640px; "Tablet" = 641–1024px (drawer nav below 900px, contained scroll at every width).
 
 ### 4.1 Lead extraction — paste a link, get leads, export
 
@@ -131,9 +131,9 @@ Three journeys, each with the step bar under the header. "Phone" = the stacked/f
 | 5. Events & tenders | `/trade/events` | Scans upcoming events | Card list |
 | 6. My saved & lookups | `/trade/my` | Re-opens a saved Comtrade lookup | Card list; section tabs scroll horizontally |
 
-Cross-cutting across all three journeys:
+Cross-cutting across all journeys:
 
-- **Navigation**: ≥1025px = 3 journey tabs + account name + theme + Sign out; 900–1024px = same tabs with the account name hidden; 641–899px = hamburger menu (accordion); ≤640px = brand + Menu only. The hamburger menu is a native `<details class="navdrawer">` containing an accordion of `<details class="navgroup">` categories — **one category open at a time**, the category holding the current page starts expanded, clicking a title toggles it and closes the others (`name="navgroup"` exclusive accordion + `public/nav.js` fallback), each of the 20 pages has an inline SVG icon and a text label, and the profile block (initials avatar, name, email, theme toggle) sits above with Sign out below. The panel is `position: absolute` under the header with its own scroll, so it never pushes content, and Escape closes it returning focus to Menu.
+- **Navigation**: ≥1025px = 4 journey tabs + account name + theme + Sign out; 900–1024px = same tabs with the account name hidden; 641–899px = hamburger menu (accordion); ≤640px = brand + Menu only. The hamburger menu is a native `<details class="navdrawer">` containing an accordion of `<details class="navgroup">` categories — **one category open at a time**, the category holding the current page starts expanded, clicking a title toggles it and closes the others (`name="navgroup"` exclusive accordion + `public/nav.js` fallback), each of the 24 pages has an inline SVG icon and a text label, and the profile block (initials avatar, name, email, theme toggle) sits above with Sign out below. The panel is `position: absolute` under the header with its own scroll, so it never pushes content, and Escape closes it returning focus to Menu.
 - **Theme**: `theme.js` runs before the stylesheet to avoid a flash; the toggle is a real `button[aria-pressed]`; dark tokens are guarded to `@media screen` so print stays light.
 - **Assets**: hashed URLs mean a deploy is picked up on the next request without a hard refresh; the unversioned fallback revalidates by ETag.
 
